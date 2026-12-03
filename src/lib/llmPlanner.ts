@@ -17,7 +17,9 @@ export const MAX_TASK_GROUPS = 12
 export const DEFAULT_TIMEOUT_MS = 20_000
 export const MODELS_TIMEOUT_MS = 8_000
 export const MODEL_ID_PATTERN = /^[a-zA-Z0-9._:/-]{1,100}$/
-const DEFAULT_API_BASE = 'http://127.0.0.1:8787'
+const DEFAULT_API_BASE = ''
+const LOOPBACK_HOST = /^(localhost|127\.0\.0\.1|\[::1\]|::1)$/i
+const LOOPBACK_URL = /^https?:\/\/(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/i
 
 const VALID_KINDS = new Set<PlanKind>(['essay', 'presentation', 'problemset', 'exam', 'project'])
 const VALID_PHASES = new Set<Phase>(['clarify', 'gather', 'make', 'check', 'submit', 'exam'])
@@ -156,12 +158,33 @@ function defaultClarification(title: string): ClarificationMessage {
   }
 }
 
+function sanitizeMultilineText(value: unknown, maxLength: number): string | null {
+  if (typeof value !== 'string') return null
+  const normalized = value.replace(/\r\n?/g, '\n')
+  let out = ''
+  for (let i = 0; i < normalized.length; i += 1) {
+    const code = normalized.charCodeAt(i)
+    if (normalized[i] === '\n') out += '\n'
+    else out += code < 32 || code === 127 ? ' ' : normalized[i]
+  }
+  const cleaned = out
+    .replace(/<[^>]*>/g, '')
+    .split('\n')
+    .map((line) => line.replace(/[ \t]+/g, ' ').trim())
+    .join('\n')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim()
+  if (!cleaned) return null
+  if (FORBIDDEN_TEXT_PATTERN.test(cleaned)) return null
+  return cleaned.length > maxLength ? cleaned.slice(0, maxLength).trim() : cleaned
+}
+
 function sanitizeClarification(value: unknown, title: string): ClarificationMessage | null {
   if (value === undefined || value === null) return defaultClarification(title)
   if (!isRecord(value) || hasForbiddenKeys(value, ALLOWED_CLARIFICATION_KEYS)) return null
-  const en = sanitizeText(value.en, 1400)
-  const fil = sanitizeText(value.fil, 1400)
-  const tl = sanitizeText(value.tl, 1400)
+  const en = sanitizeMultilineText(value.en, 1400)
+  const fil = sanitizeMultilineText(value.fil, 1400)
+  const tl = sanitizeMultilineText(value.tl, 1400)
   if (!en || !fil || !tl) return null
   return { en, fil, tl }
 }
@@ -352,6 +375,7 @@ export interface LLMPlanOptions {
   timeoutMs?: number
   attachments?: PlanAttachment[]
   model?: string
+  signal?: AbortSignal
 }
 
 export interface LLMPlanResult {
@@ -368,9 +392,19 @@ export interface AvailableModels {
   models: Array<{ id: string }>
 }
 
+export function resolveApiBase(configured?: string, pageHostname?: string): string {
+  const base = configured?.trim().replace(/\/+$/, '') || DEFAULT_API_BASE
+  if (!base) return ''
+  if (pageHostname && !LOOPBACK_HOST.test(pageHostname) && LOOPBACK_URL.test(base)) {
+    return ''
+  }
+  return base
+}
+
 function apiBase(): string {
   const env = (import.meta as { env?: Record<string, string | undefined> }).env
-  return env?.VITE_API_URL?.replace(/\/+$/, '') || DEFAULT_API_BASE
+  const hostname = (globalThis as { location?: { hostname?: string } }).location?.hostname
+  return resolveApiBase(env?.VITE_API_URL, hostname)
 }
 
 function defaultEndpoint(): string {
@@ -458,6 +492,12 @@ export async function generatePlanWithLLM(
   const timeoutMs = options.timeoutMs ?? DEFAULT_TIMEOUT_MS
 
   const controller = new AbortController()
+  const onExternalAbort = () => controller.abort()
+  if (options.signal?.aborted) {
+    controller.abort()
+  } else {
+    options.signal?.addEventListener('abort', onExternalAbort, { once: true })
+  }
   const timer = setTimeout(() => controller.abort(), timeoutMs)
 
   try {
@@ -500,8 +540,12 @@ export async function generatePlanWithLLM(
     return { plan: validated, fallback, provider, model }
   } catch (error) {
     if (error instanceof RangeError) throw error
+    if (options.signal?.aborted) {
+      throw new DOMException('Cancelled', 'AbortError')
+    }
     return { plan: buildPlan(text, language, now), fallback: true }
   } finally {
+    options.signal?.removeEventListener('abort', onExternalAbort)
     clearTimeout(timer)
   }
 }

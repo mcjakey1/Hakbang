@@ -72,12 +72,20 @@ describe('planner', () => {
     expect(deadline.date.getDate()).toBe(17)
   })
 
-  it('exports unfinished steps as an ics calendar', () => {
+  it('exports unfinished steps as a localized Asia/Manila ics calendar', () => {
     const plan = buildPlan(brief, 'tl', now)
     const ics = buildICS(plan)
     expect(ics).toContain('BEGIN:VCALENDAR')
-    expect(ics).toContain('SUMMARY:')
+    expect(ics).toContain('TZID=Asia/Manila:')
+    expect(ics).toContain(plan.steps[0].titleTl)
     expect(ics).toContain('END:VCALENDAR')
+  })
+
+  it('localizes uncertainties for Filipino and Taglish plans', () => {
+    const planFil = buildPlan(brief, 'fil', now)
+    const planEn = buildPlan(brief, 'en', now)
+    expect(planFil.uncertainties.length).toBeGreaterThan(0)
+    expect(planFil.uncertainties[0]).not.toBe(planEn.uncertainties[0])
   })
 })
 

@@ -1026,7 +1026,7 @@ export function buildPlan(raw: string, language: Language, now = new Date()): Pl
       examDate: exam ? toISO(exam) : undefined,
     },
     confirmedRequirements,
-    uncertainties: uncertaintyItems.map((item) => item.en),
+    uncertainties: uncertaintyItems.map((item) => item[language] || item.en),
     clarificationMessage,
     taskGroups,
   }

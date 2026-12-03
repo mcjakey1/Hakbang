@@ -30,17 +30,28 @@ function utcStamp(date: Date): string {
 
 export function buildICS(plan: Plan): string {
   const now = utcStamp(new Date())
+  const language = plan.language
+  const note =
+    language === 'fil'
+      ? 'Ang oras ay tantiya lamang, hindi deadline. I-edit o laktawan kung hindi tugma sa araw mo.'
+      : language === 'tl'
+        ? 'Ang time estimate ay guess lang, hindi deadline. I-edit o i-skip kung hindi swak sa araw mo.'
+        : 'Time estimate is a guess, not a deadline. Edit or skip this step if it does not fit.'
   const events = plan.steps
     .filter((step) => !step.done)
     .map((step) => {
+      const title =
+        language === 'en' ? step.titleEn : language === 'fil' ? step.titleFil ?? step.titleTl : step.titleTl
+      const detail =
+        language === 'en' ? step.detailEn : language === 'fil' ? step.detailFil ?? step.detailTl : step.detailTl
       const lines = [
         'BEGIN:VEVENT',
         `UID:${step.id}@hakbang.local`,
         `DTSTAMP:${now}`,
-        `DTSTART:${localStamp(step.date, step.time)}`,
+        `DTSTART;TZID=Asia/Manila:${localStamp(step.date, step.time)}`,
         `DURATION:PT${step.minutes}M`,
-        `SUMMARY:${escapeText(`Hakbang · ${step.titleEn}`)}`,
-        `DESCRIPTION:${escapeText(`${step.detailEn}\n\nTime estimate is a guess, not a deadline. Edit or skip this step if it does not fit.`)}`,
+        `SUMMARY:${escapeText(`Hakbang · ${title}`)}`,
+        `DESCRIPTION:${escapeText(`${detail}\n\n${note}`)}`,
         'END:VEVENT',
       ]
       return lines.map(foldLine).join('\r\n')
@@ -53,12 +64,14 @@ export function buildICS(plan: Plan): string {
     'CALSCALE:GREGORIAN',
     'METHOD:PUBLISH',
     `X-WR-CALNAME:${escapeText(`Hakbang — ${plan.title}`)}`,
+    'X-WR-TIMEZONE:Asia/Manila',
     ...events,
     'END:VCALENDAR',
   ].join('\r\n')
 }
 
-export function downloadPlan(plan: Plan): void {
+export function downloadPlan(plan: Plan): boolean {
+  if (!plan.steps.some((step) => !step.done)) return false
   const blob = new Blob([buildICS(plan)], { type: 'text/calendar;charset=utf-8' })
   const url = URL.createObjectURL(blob)
   const link = document.createElement('a')
@@ -73,4 +86,5 @@ export function downloadPlan(plan: Plan): void {
   link.click()
   link.remove()
   URL.revokeObjectURL(url)
+  return true
 }

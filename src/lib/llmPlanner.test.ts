@@ -5,6 +5,7 @@ import {
   MAX_TOTAL_TEXT_CHARS,
   fetchAvailableModels,
   generatePlanWithLLM,
+  resolveApiBase,
   validateAndSanitizePlan,
 } from './llmPlanner'
 
@@ -322,5 +323,29 @@ describe('llmPlanner', () => {
         fetchImpl: async () => jsonResponse(validApiResponse()),
       }),
     ).rejects.toThrow(RangeError)
+  })
+
+  it('uses same-origin /api proxy by default and ignores loopback VITE_API_URL on remote share hosts', async () => {
+    let requestedUrl = ''
+    await generatePlanWithLLM(brief, 'en', now, {
+      fetchImpl: async (input) => {
+        requestedUrl = String(input)
+        return jsonResponse(validApiResponse())
+      },
+    })
+    expect(requestedUrl).toBe('/api/plan')
+    expect(resolveApiBase('', 'abc.lhr.life')).toBe('')
+    expect(resolveApiBase('http://127.0.0.1:8787', 'abc.lhr.life')).toBe('')
+    expect(resolveApiBase('http://127.0.0.1:8787/', '127.0.0.1')).toBe('http://127.0.0.1:8787')
+    expect(resolveApiBase('https://api.hakbang.app/', 'abc.lhr.life')).toBe('https://api.hakbang.app')
+  })
+
+  it('preserves paragraph line breaks in clarificationMessage', () => {
+    const plan = validApiResponse().plan
+    plan.clarificationMessage.en = 'Hi Professor,\n\nCould you clarify the rubric?\n\nThank you.'
+    const sanitized = validateAndSanitizePlan(plan, 'en', now)
+    expect(sanitized?.clarificationMessage.en).toBe(
+      'Hi Professor,\n\nCould you clarify the rubric?\n\nThank you.',
+    )
   })
 })

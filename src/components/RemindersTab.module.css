@@ -123,7 +123,7 @@
   padding: 10px 12px;
   border: 1px solid var(--line-strong);
   border-radius: var(--radius-sm);
-  background: #fffdf8;
+  background: var(--paper);
   color: var(--ink);
   font: inherit;
   font-size: 0.95rem;
@@ -149,8 +149,8 @@
   gap: 8px;
   padding: 18px 12px 14px;
   border-radius: var(--radius-md);
-  background: linear-gradient(180deg, rgba(223, 234, 227, 0.55), rgba(255, 253, 248, 0.4));
-  border: 1px solid rgba(201, 191, 174, 0.5);
+  background: linear-gradient(180deg, rgba(199, 229, 245, 0.35), rgba(244, 249, 252, 0.65));
+  border: 1px solid var(--line);
 }
 
 .phase {
@@ -456,8 +456,8 @@
   border-left: 4px solid var(--sun);
   border-radius: var(--radius-md);
   background: var(--card);
-  box-shadow: 0 22px 46px -24px rgba(26, 43, 35, 0.45);
-  z-index: 40;
+  box-shadow: 0 22px 46px -24px rgba(18, 53, 74, 0.45);
+  z-index: 50;
   animation: toastIn 220ms ease-out;
 }
 
@@ -466,6 +466,24 @@
   align-items: flex-start;
   gap: 10px;
   color: var(--forest);
+}
+
+.toastClose {
+  margin-left: auto;
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border: 1px solid transparent;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--ink-2);
+  cursor: pointer;
+}
+
+.toastClose:hover {
+  background: var(--paper-deep);
+  color: var(--ink);
 }
 
 .toastHead strong {
@@ -545,7 +563,7 @@
 
 .tab :is(button, input):focus-visible,
 .toast :is(button, input):focus-visible {
-  outline: 3px solid rgba(34, 80, 68, 0.55);
+  outline: 3px solid rgba(22, 89, 120, 0.55);
   outline-offset: 2px;
 }
 

@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import type { FormEvent } from 'react'
+import type { FormEvent, KeyboardEvent } from 'react'
 import {
   ArrowDown,
   ArrowUp,
@@ -14,6 +14,7 @@ import {
 } from 'lucide-react'
 import type { Language, Phase, PlanStep } from '../types'
 import { formatShortDate } from '../lib/date'
+import { uiCopy } from '../lib/uiCopy'
 
 const PHASE_LABELS: Record<Phase, { en: string; fil: string; tl: string }> = {
   clarify: { en: 'Clarify', fil: 'Linawin', tl: 'Linawin' },
@@ -55,10 +56,11 @@ export function StepCard({
   canMoveDown,
   googleCalendarUrl,
 }: StepCardProps) {
+  const copy = uiCopy(language)
   const [editing, setEditing] = useState(false)
-  const [title, setTitle] = useState(step.titleEn)
-  const [detail, setDetail] = useState(step.detailEn)
-  const [minutes, setMinutes] = useState(step.minutes)
+  const [title, setTitle] = useState('')
+  const [detail, setDetail] = useState('')
+  const [minutes, setMinutes] = useState(String(step.minutes))
   const [date, setDate] = useState(step.date)
   const [error, setError] = useState('')
 
@@ -69,34 +71,56 @@ export function StepCard({
   const phase = PHASE_LABELS[step.phase][language]
 
   function beginEdit() {
-    setTitle(step.titleEn)
-    setDetail(step.detailEn)
-    setMinutes(step.minutes)
+    setTitle(stepTitle)
+    setDetail(stepDetail)
+    setMinutes(String(step.minutes))
     setDate(step.date)
     setError('')
     setEditing(true)
+  }
+
+  function handleFormKeyDown(event: KeyboardEvent<HTMLFormElement>) {
+    if (event.key === 'Escape') {
+      event.preventDefault()
+      setEditing(false)
+    }
   }
 
   function save(event: FormEvent) {
     event.preventDefault()
     const cleanTitle = title.trim()
     const cleanDetail = detail.trim()
-    const safeMinutes = Math.max(5, Math.min(240, Number(minutes) || step.minutes))
+    const parsedMinutes = Number(minutes)
+    const safeMinutes = Math.max(5, Math.min(240, Number.isFinite(parsedMinutes) && parsedMinutes > 0 ? Math.round(parsedMinutes) : step.minutes))
     if (!cleanTitle) {
-      setError('Give the task a short name.')
+      setError(copy.errTitle)
       return
     }
     if (!date) {
-      setError('Pick a date.')
+      setError(copy.errDate)
       return
     }
+
+    // Preserve the other languages unless this is a user-added step where all three started equal.
+    const sameAcrossLanguages =
+      step.titleEn === step.titleTl && (step.titleFil === undefined || step.titleEn === step.titleFil)
+    const textPatch: Partial<PlanStep> = sameAcrossLanguages
+      ? {
+          titleEn: cleanTitle,
+          titleFil: cleanTitle,
+          titleTl: cleanTitle,
+          detailEn: cleanDetail,
+          detailFil: cleanDetail,
+          detailTl: cleanDetail,
+        }
+      : language === 'en'
+        ? { titleEn: cleanTitle, detailEn: cleanDetail }
+        : language === 'fil'
+          ? { titleFil: cleanTitle, detailFil: cleanDetail }
+          : { titleTl: cleanTitle, detailTl: cleanDetail }
+
     onUpdate({
-      titleEn: cleanTitle,
-      titleFil: cleanTitle,
-      titleTl: cleanTitle,
-      detailEn: cleanDetail,
-      detailFil: cleanDetail,
-      detailTl: cleanDetail,
+      ...textPatch,
       minutes: safeMinutes,
       date,
     })
@@ -113,15 +137,14 @@ export function StepCard({
           aria-label={step.done ? `Mark “${stepTitle}” as not done` : `Mark “${stepTitle}” as done`}
           onClick={onToggleDone}
         >
-          {step.done ? <Check size={15} aria-hidden="true" /> : null}
+          {step.done ? <Check size={16} aria-hidden="true" /> : null}
         </button>
 
         <div className="step-card__body">
           <div className="step-card__meta">
             <span className={`phase phase--${step.phase}`}>{phase}</span>
             <span className="minutes">
-              <Clock3 size={13} aria-hidden="true" />
-              {step.minutes} min guess
+              <Clock3 size={13} aria-hidden="true" />~{step.minutes} min
             </span>
             <span className="step-card__date">{formatShortDate(step.date, language)}</span>
             <span className="step-card__priority">P{step.priority ?? 1}</span>
@@ -130,16 +153,16 @@ export function StepCard({
           {stepDetail ? <p>{stepDetail}</p> : null}
         </div>
 
-        <div className="step-card__actions" aria-label={`Actions for ${stepTitle}`}>
+        <div className="step-card__actions" role="group" aria-label={`Actions for ${stepTitle}`}>
           <button
             type="button"
             className={`step-focus-button${isActive ? ' is-active' : ''}`}
-            aria-label={`Focus timer on “${stepTitle}”`}
+            aria-label={`Load “${stepTitle}” in active timer`}
             aria-pressed={isActive}
             onClick={onActivate}
           >
             <Timer size={14} aria-hidden="true" />
-            {isActive ? 'Active' : 'Focus'}
+            {isActive ? copy.loadedStep : copy.loadStep}
           </button>
           <a
             className="icon-button"
@@ -194,29 +217,30 @@ export function StepCard({
       </div>
 
       {editing ? (
-        <form className="step-edit" onSubmit={save}>
+        <form className="step-edit" onSubmit={save} onKeyDown={handleFormKeyDown}>
           <label>
-            <span>Task name</span>
+            <span>{copy.editTaskName}</span>
             <input value={title} onChange={(event) => setTitle(event.target.value)} autoFocus maxLength={120} />
           </label>
           <label>
-            <span>Details</span>
+            <span>{copy.editDetails}</span>
             <textarea value={detail} onChange={(event) => setDetail(event.target.value)} rows={3} maxLength={500} />
           </label>
           <div className="step-edit__row">
             <label>
-              <span>Date</span>
+              <span>{copy.editDate}</span>
               <input type="date" value={date} onChange={(event) => setDate(event.target.value)} />
             </label>
             <label>
-              <span>Minutes</span>
+              <span>{copy.editMinutes}</span>
               <input
                 type="number"
                 min={5}
                 max={240}
                 step={5}
+                inputMode="numeric"
                 value={minutes}
-                onChange={(event) => setMinutes(Number(event.target.value))}
+                onChange={(event) => setMinutes(event.target.value)}
               />
             </label>
           </div>
@@ -228,11 +252,11 @@ export function StepCard({
           <div className="step-edit__actions">
             <button type="submit" className="button button--small button--forest">
               <Save size={15} aria-hidden="true" />
-              Save task
+              {copy.saveTask}
             </button>
             <button type="button" className="button button--small button--ghost" onClick={() => setEditing(false)}>
               <X size={15} aria-hidden="true" />
-              Cancel
+              {copy.cancelBtn}
             </button>
           </div>
         </form>

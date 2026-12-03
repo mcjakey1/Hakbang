@@ -1,15 +1,18 @@
 import { useEffect, useRef, useState } from 'react'
 import type { CSSProperties } from 'react'
-import { Check, Footprints, Minus, Pause, Play, Plus, RotateCcw, Timer } from 'lucide-react'
+import { ArrowRight, Check, Footprints, Minus, Pause, Play, Plus, RotateCcw, Timer } from 'lucide-react'
 import type { Language, PlanStep } from '../types'
+import { uiCopy } from '../lib/uiCopy'
 
 interface FirstStepProps {
   step: PlanStep
   language: Language
   totalSteps: number
   isFirst: boolean
+  hasNextStep?: boolean
   onStart: () => void
   onToggleDone: () => void
+  onNextStep?: () => void
   onFocusMinute?: () => void
 }
 
@@ -24,97 +27,154 @@ export function FirstStep({
   language,
   totalSteps,
   isFirst,
+  hasNextStep = false,
   onStart,
   onToggleDone,
+  onNextStep,
   onFocusMinute,
 }: FirstStepProps) {
+  const copy = uiCopy(language)
   const baseSeconds = Math.max(1, step.minutes) * 60
-  const [totalSeconds, setTotalSeconds] = useState(baseSeconds)
-  const [left, setLeft] = useState(baseSeconds)
-  const [running, setRunning] = useState(false)
-  const focusedSeconds = useRef(0)
+  const [timer, setTimer] = useState<{ totalSeconds: number; left: number; running: boolean; touched: boolean }>(() => ({
+    totalSeconds: baseSeconds,
+    left: baseSeconds,
+    running: false,
+    touched: false,
+  }))
+  const focusedSecondsRef = useRef(0)
+  const lastTickRef = useRef(0)
   const minuteCallback = useRef(onFocusMinute)
 
   useEffect(() => {
     minuteCallback.current = onFocusMinute
   }, [onFocusMinute])
 
+  const totalSeconds = timer.touched ? timer.totalSeconds : baseSeconds
+  const left = timer.touched ? timer.left : baseSeconds
+  const running = timer.running
+
+  // Wall-clock delta interval prevents timer freezing when switching tabs and updates running/left atomically.
   useEffect(() => {
     if (!running || step.done) return
+    lastTickRef.current = Date.now()
     const id = window.setInterval(() => {
-      focusedSeconds.current += 1
-      if (focusedSeconds.current % 60 === 0) minuteCallback.current?.()
-      setLeft((value) => {
-        if (value <= 1) {
-          window.clearInterval(id)
-          setRunning(false)
-          return 0
+      const now = Date.now()
+      const delta = Math.max(1, Math.floor((now - lastTickRef.current) / 1000))
+      lastTickRef.current += delta * 1000
+
+      const prevMinutes = Math.floor(focusedSecondsRef.current / 60)
+      focusedSecondsRef.current += delta
+      const nextMinutes = Math.floor(focusedSecondsRef.current / 60)
+      for (let i = prevMinutes; i < nextMinutes; i += 1) {
+        minuteCallback.current?.()
+      }
+
+      setTimer((current) => {
+        const nextLeft = Math.max(0, current.left - delta)
+        return {
+          ...current,
+          left: nextLeft,
+          running: nextLeft > 0 ? current.running : false,
         }
-        return value - 1
       })
     }, 1000)
     return () => window.clearInterval(id)
   }, [running, step.done])
 
-  const progress = 1 - left / totalSeconds
+  const progress = totalSeconds > 0 ? 1 - left / totalSeconds : 0
   const isRunning = running && !step.done && left > 0
   const title =
     language === 'en' ? step.titleEn : language === 'fil' ? step.titleFil ?? step.titleTl : step.titleTl
   const detail =
     language === 'en' ? step.detailEn : language === 'fil' ? step.detailFil ?? step.detailTl : step.detailTl
   const otherTitle = language === 'en' ? step.titleTl : step.titleEn
-  const bridgeLabel = language === 'tl' ? 'In English' : 'Sa Taglish'
+  const showBridge = Boolean(otherTitle && otherTitle.trim() !== title.trim())
+  const bridgeLabel = language === 'en' ? 'Sa Taglish' : 'In English'
 
   function start() {
     onStart()
-    if (left === 0) setLeft(totalSeconds)
-    setRunning(true)
+    setTimer((current) => {
+      const total = current.touched ? current.totalSeconds : baseSeconds
+      const currentLeft = current.touched ? current.left : baseSeconds
+      return {
+        totalSeconds: total,
+        left: currentLeft === 0 ? total : currentLeft,
+        running: true,
+        touched: true,
+      }
+    })
+  }
+
+  function pause() {
+    setTimer((current) => ({ ...current, running: false }))
   }
 
   function addFive() {
-    setTotalSeconds((value) => value + 300)
-    setLeft((value) => value + 300)
+    setTimer((current) => {
+      const total = current.touched ? current.totalSeconds : baseSeconds
+      const currentLeft = current.touched ? current.left : baseSeconds
+      return { ...current, totalSeconds: total + 300, left: currentLeft + 300, touched: true }
+    })
   }
 
   function subtractFive() {
-    if (left <= 60) return
-    const nextLeft = Math.max(60, left - 300)
-    const removed = left - nextLeft
-    setLeft(nextLeft)
-    setTotalSeconds((value) => Math.max(nextLeft, value - removed))
+    setTimer((current) => {
+      const total = current.touched ? current.totalSeconds : baseSeconds
+      const currentLeft = current.touched ? current.left : baseSeconds
+      if (currentLeft <= 60) return current
+      const nextLeft = Math.max(60, currentLeft - 300)
+      const removed = currentLeft - nextLeft
+      return { ...current, left: nextLeft, totalSeconds: Math.max(nextLeft, total - removed), touched: true }
+    })
   }
 
   function reset() {
-    setRunning(false)
-    setTotalSeconds(baseSeconds)
-    setLeft(baseSeconds)
+    setTimer({ totalSeconds: baseSeconds, left: baseSeconds, running: false, touched: false })
   }
+
+  const timerButtonLabel = step.done
+    ? copy.timerDone
+    : isRunning
+      ? copy.timerPause
+      : left === 0
+        ? copy.timerAgain
+        : left < totalSeconds
+          ? copy.timerResume
+          : copy.timerStart
 
   return (
     <article className={`first-step${step.done ? ' is-done' : ''}`} aria-labelledby="active-task-title">
       <div className="first-step__copy">
         <p className="first-step__eyebrow">
           {isFirst ? <Footprints size={16} aria-hidden="true" /> : <Timer size={16} aria-hidden="true" />}
-          {isFirst ? 'Start here' : 'Now focusing'} · Priority {step.priority ?? 1} of {totalSteps}
+          {isFirst ? copy.startHere : copy.nowFocusing} · {copy.priorityOf(step.priority ?? 1, totalSteps)}
         </p>
         <h2 id="active-task-title">{title}</h2>
         <p className="first-step__detail">{detail}</p>
-        <p className="first-step__bridge">
-          <span>{bridgeLabel}</span>
-          {otherTitle}
-        </p>
+        {showBridge ? (
+          <p className="first-step__bridge">
+            <span>{bridgeLabel}</span>
+            {otherTitle}
+          </p>
+        ) : null}
 
         <div className="first-step__actions">
           <button type="button" className="button button--sun" onClick={onToggleDone}>
             {step.done ? <Check size={18} aria-hidden="true" /> : null}
-            {step.done ? 'Done for now' : 'Mark this task done'}
+            {step.done ? copy.doneForNow : copy.markDone}
           </button>
+          {step.done && hasNextStep && onNextStep ? (
+            <button type="button" className="button button--next" onClick={onNextStep}>
+              {copy.nextTask}
+              <ArrowRight size={16} aria-hidden="true" />
+            </button>
+          ) : null}
           <p className="first-step__permission">
             {step.done
-              ? 'You can stop here today.'
+              ? copy.permissionDone
               : isFirst
-                ? 'You only need to do this one. Then you can stop.'
-                : 'One task at a time. Stop when the timer is done.'}
+                ? copy.permissionFirst
+                : copy.permissionActive}
           </p>
         </div>
       </div>
@@ -128,7 +188,9 @@ export function FirstStep({
         >
           <div className="timer-ring__inner">
             <strong>{clock(left)}</strong>
-            <span>{step.done ? 'done' : left === 0 ? "time's up" : isRunning ? 'in progress' : 'ready'}</span>
+            <span>
+              {step.done ? copy.timerDone : left === 0 ? copy.timerUp : isRunning ? copy.timerRunning : copy.timerReady}
+            </span>
           </div>
         </div>
 
@@ -136,19 +198,11 @@ export function FirstStep({
           <button
             type="button"
             className="timer-button"
-            onClick={isRunning ? () => setRunning(false) : start}
+            onClick={isRunning ? pause : start}
             disabled={step.done}
           >
             {isRunning ? <Pause size={16} aria-hidden="true" /> : <Play size={16} aria-hidden="true" />}
-            {step.done
-              ? 'Task done'
-              : isRunning
-                ? 'Pause'
-                : left === 0
-                  ? 'Go again'
-                  : step.started
-                    ? 'Resume'
-                    : 'Start'}
+            {timerButtonLabel}
           </button>
           <button
             type="button"
@@ -168,11 +222,7 @@ export function FirstStep({
           </button>
         </div>
         <p className="timer-note">
-          {step.done
-            ? 'You can stop here. The timer can wait.'
-            : left === 0
-              ? 'Time is up. Keep going or stop here — both count.'
-              : 'The timer is a nudge, not a rule.'}
+          {step.done ? copy.timerNoteDone : left === 0 ? copy.timerNoteUp : copy.timerNoteDefault}
         </p>
       </div>
     </article>

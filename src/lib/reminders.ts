@@ -484,15 +484,19 @@ export function remindersCopy(language: Language): RemindersCopy {
 export interface UseRemindersOptions {
   /** Called once for every completed focus minute, with the minute number. */
   onFocusMinute?: (minute: number) => void
+  /** Active UI language for browser notifications. */
+  language?: Language
 }
 
 export interface RemindersController {
   settings: ReminderSettings
   preset: { workMinutes: number; breakMinutes: number }
   pomodoro: PomodoroRuntime
+  now: number
   dueReminders: Reminder[]
   notificationsSupported: boolean
   notificationsOn: boolean
+  notificationsDenied: boolean
   setPreset: (presetId: PomodoroPresetId) => void
   setCustomMinutes: (workMinutes: number, breakMinutes: number) => void
   start: () => void
@@ -502,6 +506,7 @@ export interface RemindersController {
   snooze: (id: string, minutes: number) => void
   didIt: (id: string) => void
   skipForNow: (id: string) => void
+  dismissAllDue: () => void
   toggleReminder: (id: string) => void
   addReminder: (label: string, intervalMinutes: number) => void
   deleteReminder: (id: string) => void
@@ -510,17 +515,22 @@ export interface RemindersController {
   enableNotifications: () => Promise<NotificationPermission | 'unsupported'>
 }
 
-export function useReminders({ onFocusMinute }: UseRemindersOptions = {}): RemindersController {
+export function useReminders({ onFocusMinute, language = 'en' }: UseRemindersOptions = {}): RemindersController {
   const [settings, setSettings] = useState<ReminderSettings>(() => loadReminderSettings())
   const [pomodoro, setPomodoro] = useState<PomodoroRuntime>(() => initialPomodoro(settings.pomodoro))
   const [now, setNow] = useState(() => Date.now())
   const [notificationsOn, setNotificationsOn] = useState(
     () => typeof window !== 'undefined' && 'Notification' in window && Notification.permission === 'granted',
   )
+  const [notificationsDenied, setNotificationsDenied] = useState(
+    () => typeof window !== 'undefined' && 'Notification' in window && Notification.permission === 'denied',
+  )
   const preset = resolvePomodoroPreset(settings.pomodoro)
 
   const onFocusMinuteRef = useRef(onFocusMinute)
+  const languageRef = useRef(language)
   const lastFocusMinute = useRef(0)
+  const lastPomodoroTickRef = useRef<number>(0)
   const previousDueIds = useRef<Set<string>>(new Set())
   const previousPhase = useRef<PomodoroPhase>(pomodoro.phase)
 
@@ -529,25 +539,35 @@ export function useReminders({ onFocusMinute }: UseRemindersOptions = {}): Remin
   }, [onFocusMinute])
 
   useEffect(() => {
+    languageRef.current = language
+  }, [language])
+
+  useEffect(() => {
     saveReminderSettings(settings)
   }, [settings])
 
-  // One shared clock keeps reminder countdowns fresh without leaning on the timer running.
+  // Check due reminders every 15s (not 1s) when idle to avoid re-rendering the whole app every second.
   useEffect(() => {
-    const timer = globalThis.setInterval(() => setNow(Date.now()), 1000)
+    if (settings.paused && !pomodoro.running) return
+    const intervalMs = pomodoro.running ? 1000 : 15_000
+    const timer = globalThis.setInterval(() => setNow(Date.now()), intervalMs)
     return () => globalThis.clearInterval(timer)
-  }, [])
+  }, [settings.paused, pomodoro.running])
 
   useEffect(() => {
     if (!pomodoro.running) return
+    lastPomodoroTickRef.current = Date.now()
     const timer = globalThis.setInterval(() => {
+      const tickNow = Date.now()
+      const deltaSeconds = Math.max(1, Math.floor((tickNow - lastPomodoroTickRef.current) / 1000))
+      lastPomodoroTickRef.current += deltaSeconds * 1000
       setPomodoro((previous) => {
         if (!previous.running) return previous
-        const remainingSeconds = previous.remainingSeconds - 1
+        const remainingSeconds = previous.remainingSeconds - deltaSeconds
         if (remainingSeconds > 0) return { ...previous, remainingSeconds }
         const phase: PomodoroPhase = previous.phase === 'focus' ? 'break' : 'focus'
         const totalSeconds = (phase === 'focus' ? preset.workMinutes : preset.breakMinutes) * 60
-        return { phase, running: true, remainingSeconds: totalSeconds, totalSeconds }
+        return { phase, running: false, remainingSeconds: totalSeconds, totalSeconds }
       })
     }, 1000)
     return () => globalThis.clearInterval(timer)
@@ -563,11 +583,13 @@ export function useReminders({ onFocusMinute }: UseRemindersOptions = {}): Remin
   useEffect(() => {
     if (!pomodoro.running || pomodoro.phase !== 'focus') return
     const elapsed = pomodoro.totalSeconds - pomodoro.remainingSeconds
-    if (elapsed <= 0 || elapsed % 60 !== 0) return
-    const minute = elapsed / 60
-    if (minute === lastFocusMinute.current) return
+    const minute = Math.floor(elapsed / 60)
+    if (minute <= lastFocusMinute.current) return
+    const gained = minute - lastFocusMinute.current
     lastFocusMinute.current = minute
-    onFocusMinuteRef.current?.(minute)
+    for (let i = 0; i < gained; i += 1) {
+      onFocusMinuteRef.current?.(minute)
+    }
   }, [pomodoro.running, pomodoro.phase, pomodoro.remainingSeconds, pomodoro.totalSeconds])
 
   useEffect(() => {
@@ -588,7 +610,7 @@ export function useReminders({ onFocusMinute }: UseRemindersOptions = {}): Remin
     if (notificationsOn && typeof Notification !== 'undefined') {
       for (const reminder of fresh) {
         try {
-          new Notification(reminder.label, { silent: true })
+          new Notification(reminderLabel(reminder, languageRef.current), { silent: true })
         } catch {
           // Some browsers block constructors outside a user gesture. That is fine.
         }
@@ -648,19 +670,35 @@ export function useReminders({ onFocusMinute }: UseRemindersOptions = {}): Remin
   }
 
   function snooze(id: string, minutes: number) {
-    updateReminder(id, { nextAt: Date.now() + clampMinutes(minutes, 1, 120) * 60_000 })
+    const target = Date.now() + clampMinutes(minutes, 1, 120) * 60_000
+    updateReminder(id, { nextAt: target })
+    setNow(Date.now())
   }
 
   function didIt(id: string) {
     const reminder = settings.reminders.find((item) => item.id === id)
     if (!reminder) return
     updateReminder(id, { nextAt: Date.now() + reminder.intervalMinutes * 60_000 })
+    setNow(Date.now())
   }
 
   function skipForNow(id: string) {
-    const reminder = settings.reminders.find((item) => item.id === id)
-    if (!reminder) return
-    updateReminder(id, { nextAt: Date.now() + reminder.intervalMinutes * 60_000 })
+    didIt(id)
+  }
+
+  function dismissAllDue() {
+    const dismissAt = Date.now()
+    const dueIds = new Set(dueReminders.map((item) => item.id))
+    if (dueIds.size === 0) return
+    setSettings((previous) => ({
+      ...previous,
+      reminders: previous.reminders.map((reminder) =>
+        dueIds.has(reminder.id)
+          ? { ...reminder, nextAt: dismissAt + reminder.intervalMinutes * 60_000 }
+          : reminder,
+      ),
+    }))
+    setNow(dismissAt)
   }
 
   function toggleReminder(id: string) {
@@ -719,6 +757,7 @@ export function useReminders({ onFocusMinute }: UseRemindersOptions = {}): Remin
     try {
       const permission = await Notification.requestPermission()
       setNotificationsOn(permission === 'granted')
+      setNotificationsDenied(permission === 'denied')
       return permission
     } catch {
       return 'denied'
@@ -729,9 +768,11 @@ export function useReminders({ onFocusMinute }: UseRemindersOptions = {}): Remin
     settings,
     preset,
     pomodoro,
+    now,
     dueReminders,
     notificationsSupported: typeof window !== 'undefined' && 'Notification' in window,
     notificationsOn,
+    notificationsDenied,
     setPreset,
     setCustomMinutes,
     start,
@@ -741,6 +782,7 @@ export function useReminders({ onFocusMinute }: UseRemindersOptions = {}): Remin
     snooze,
     didIt,
     skipForNow,
+    dismissAllDue,
     toggleReminder,
     addReminder,
     deleteReminder,

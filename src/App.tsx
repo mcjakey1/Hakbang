@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useState } from 'react'
-import { Bell, Focus, Leaf, ListTodo, Minimize2, SlidersHorizontal, Sun, X } from 'lucide-react'
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { Bell, Focus, ListTodo, Minimize2, SlidersHorizontal, X } from 'lucide-react'
 import type { Language, Plan } from './types'
 import { InputScreen } from './components/InputScreen'
 import { PlanScreen } from './components/PlanScreen'
@@ -7,14 +7,15 @@ import { Logo } from './components/Logo'
 import { LanguageToggle } from './components/LanguageToggle'
 import { ReminderToast, RemindersTab } from './components/RemindersTab'
 import { ReadingPrefsBar } from './components/ReadingPrefsBar'
+import { resetGoogleCalendarSession } from './lib/calendar'
 import { applyReadingPrefs, loadReadingPrefs } from './lib/readingPrefs'
 import { useReminders } from './lib/reminders'
+import { uiCopy } from './lib/uiCopy'
 
 const PLAN_KEY = 'hakbang.plan.v1'
 const PLAN_META_KEY = 'hakbang.planMeta.v1'
 const LANGUAGE_KEY = 'hakbang.language'
 const FOCUSED_KEY = 'hakbang.focusedMinutes.v1'
-const SURFACE_KEY = 'hakbang.surface'
 
 type PlanMeta = {
   fallback: boolean
@@ -22,16 +23,19 @@ type PlanMeta = {
   model?: string
 }
 
-type Surface = 'calm' | 'ambient'
-
 function normalizePlan(plan: Plan): Plan {
+  const ordered = [...plan.steps].sort((a, b) => (a.priority ?? 999) - (b.priority ?? 999))
+  const priorityById = new Map(ordered.map((step, index) => [step.id, index + 1]))
   return {
     ...plan,
     confirmedRequirements: plan.confirmedRequirements ?? [],
     uncertainties: plan.uncertainties ?? [],
     clarificationMessage: plan.clarificationMessage ?? { en: '', fil: '', tl: '' },
     taskGroups: plan.taskGroups ?? [],
-    steps: plan.steps.map((step, index) => ({ ...step, priority: step.priority ?? index + 1 })),
+    steps: plan.steps.map((step, index) => ({
+      ...step,
+      priority: priorityById.get(step.id) ?? index + 1,
+    })),
   }
 }
 
@@ -76,59 +80,46 @@ function loadFocusedMinutes(): number {
   }
 }
 
-function loadSurface(): Surface {
-  try {
-    return localStorage.getItem(SURFACE_KEY) === 'ambient' ? 'ambient' : 'calm'
-  } catch {
-    return 'calm'
-  }
-}
-
-function greetingFor(hour: number, language: Language): string {
-  const morning = hour >= 5 && hour < 12
-  const afternoon = hour >= 12 && hour < 18
-  if (language === 'fil') {
-    if (morning) return 'Magandang umaga'
-    if (afternoon) return 'Magandang hapon'
-    return 'Magandang gabi'
-  }
-  if (language === 'tl') {
-    if (morning) return 'Good morning'
-    if (afternoon) return 'Good afternoon'
-    return 'Good evening — gentle lang'
-  }
-  if (morning) return 'Good morning'
-  if (afternoon) return 'Good afternoon'
-  if (hour < 23) return 'Good evening'
-  return 'Still awake?'
-}
-
 function clockLabel(date: Date): string {
   return new Intl.DateTimeFormat('en-PH', {
-    hour: '2-digit',
+    hour: 'numeric',
     minute: '2-digit',
-    hour12: false,
+    hour12: true,
   }).format(date)
 }
 
 export default function App() {
   const [plan, setPlan] = useState<Plan | null>(loadPlan)
-  const [planMeta, setPlanMeta] = useState<PlanMeta | null>(() => loadPlanMeta() ?? (loadPlan() ? { fallback: true } : null))
+  const [planMeta, setPlanMeta] = useState<PlanMeta | null>(
+    () => loadPlanMeta() ?? (loadPlan() ? { fallback: true } : null),
+  )
   const [tab, setTab] = useState<'plan' | 'reminders'>('plan')
   const [language, setLanguage] = useState<Language>(loadLanguage)
-  const [surface, setSurface] = useState<Surface>(loadSurface)
   const [focusMode, setFocusMode] = useState(false)
   const [showReading, setShowReading] = useState(false)
   const [clock, setClock] = useState(() => new Date())
   const [focusedMinutes, setFocusedMinutes] = useState(loadFocusedMinutes)
 
+  const readingTriggerRef = useRef<HTMLButtonElement>(null)
+  const readingPopoverRef = useRef<HTMLDivElement>(null)
+
+  const copy = uiCopy(language)
   const bumpFocus = useCallback(() => setFocusedMinutes((minutes) => minutes + 1), [])
-  const reminders = useReminders({ onFocusMinute: bumpFocus })
+  const reminders = useReminders({ onFocusMinute: bumpFocus, language })
 
   useEffect(() => {
     const timer = window.setInterval(() => setClock(new Date()), 30_000)
     return () => window.clearInterval(timer)
   }, [])
+
+  useEffect(() => {
+    document.documentElement.lang = language === 'fil' ? 'fil' : language === 'tl' ? 'tl' : 'en'
+    try {
+      localStorage.setItem(LANGUAGE_KEY, language)
+    } catch {
+      // Language choice is a convenience, not a requirement.
+    }
+  }, [language])
 
   useEffect(() => {
     try {
@@ -150,27 +141,11 @@ export default function App() {
 
   useEffect(() => {
     try {
-      localStorage.setItem(LANGUAGE_KEY, language)
-    } catch {
-      // Language choice is a convenience, not a requirement.
-    }
-  }, [language])
-
-  useEffect(() => {
-    try {
       sessionStorage.setItem(FOCUSED_KEY, String(focusedMinutes))
     } catch {
       // Focused minutes are session-only.
     }
   }, [focusedMinutes])
-
-  useEffect(() => {
-    try {
-      localStorage.setItem(SURFACE_KEY, surface)
-    } catch {
-      // Surface choice is a convenience.
-    }
-  }, [surface])
 
   useEffect(() => {
     applyReadingPrefs(loadReadingPrefs())
@@ -180,17 +155,61 @@ export default function App() {
     window.scrollTo({ top: 0, behavior: 'auto' })
   }, [tab, plan?.createdAt])
 
+  // Reading popover: move focus in, close on Escape or outside click, restore focus on close.
+  useEffect(() => {
+    if (!showReading) return
+    const firstFocusable = readingPopoverRef.current?.querySelector<HTMLElement>(
+      'button, select, input, [tabindex]:not([tabindex="-1"])',
+    )
+    firstFocusable?.focus()
+
+    function onKeyDown(event: KeyboardEvent) {
+      if (event.key === 'Escape') {
+        event.preventDefault()
+        setShowReading(false)
+        readingTriggerRef.current?.focus()
+      }
+    }
+    function onPointerDown(event: MouseEvent) {
+      const target = event.target as Node | null
+      if (!target) return
+      if (readingPopoverRef.current?.contains(target) || readingTriggerRef.current?.contains(target)) return
+      setShowReading(false)
+    }
+    document.addEventListener('keydown', onKeyDown)
+    document.addEventListener('mousedown', onPointerDown)
+    return () => {
+      document.removeEventListener('keydown', onKeyDown)
+      document.removeEventListener('mousedown', onPointerDown)
+    }
+  }, [showReading])
+
+  // Escape exits Focus Mode.
+  useEffect(() => {
+    if (!focusMode) return
+    function onKeyDown(event: KeyboardEvent) {
+      if (event.key === 'Escape') {
+        event.preventDefault()
+        setFocusMode(false)
+      }
+    }
+    document.addEventListener('keydown', onKeyDown)
+    return () => document.removeEventListener('keydown', onKeyDown)
+  }, [focusMode])
+
   function handlePlanReady(next: Plan, meta: PlanMeta) {
+    resetGoogleCalendarSession()
     setPlan(normalizePlan(next))
     setPlanMeta(meta)
     setLanguage(next.language)
     setTab('plan')
   }
 
-  function handleNewPlan() {
-    if (plan && !window.confirm('Start a new plan? This clears the current plan from this tab.')) return
+  function handleClearPlan() {
+    resetGoogleCalendarSession()
     setPlan(null)
     setPlanMeta(null)
+    setFocusMode(false)
     setTab('plan')
     setShowReading(false)
   }
@@ -215,7 +234,11 @@ export default function App() {
   }
 
   return (
-    <div className={`app surface-${surface}${focusMode ? ' app--focus' : ''}`}>
+    <div className={`app${focusMode ? ' app--focus' : ''}`}>
+      <a className="skip-link" href="#main-content">
+        {copy.skipToMain}
+      </a>
+
       <header className="momentum-header">
         <div className="momentum-header__left">
           <div className="brand">
@@ -225,7 +248,7 @@ export default function App() {
           <nav className="app-tabs" aria-label="Workspace">
             <button type="button" aria-current={tab === 'plan' ? 'page' : undefined} onClick={() => setTab('plan')}>
               <ListTodo size={15} aria-hidden="true" />
-              Plan
+              {copy.tabPlan}
             </button>
             <button
               type="button"
@@ -233,7 +256,7 @@ export default function App() {
               onClick={() => setTab('reminders')}
             >
               <Bell size={15} aria-hidden="true" />
-              Reminders
+              {copy.tabReminders}
             </button>
           </nav>
         </div>
@@ -242,14 +265,13 @@ export default function App() {
           <time dateTime={clock.toISOString()} className="clock-block__time">
             {clockLabel(clock)}
           </time>
-          <span className="clock-block__greeting">{greetingFor(clock.getHours(), language)}</span>
+          <span className="clock-block__greeting">{copy.greeting(clock.getHours())}</span>
         </div>
 
         <div className="momentum-header__right">
-          <span className="focus-counter" aria-live="polite">
-            {focusedMinutes}m Focused Today
-          </span>
+          {focusedMinutes > 0 ? <span className="focus-counter">{copy.focusedToday(focusedMinutes)}</span> : null}
           <button
+            ref={readingTriggerRef}
             type="button"
             className={`tool-pill${showReading ? ' is-on' : ''}`}
             aria-expanded={showReading}
@@ -257,43 +279,48 @@ export default function App() {
             onClick={() => setShowReading((open) => !open)}
           >
             <SlidersHorizontal size={15} aria-hidden="true" />
-            Reading
+            {copy.reading}
           </button>
-          {focusMode ? (
-            <button type="button" className="tool-pill focus-exit" onClick={toggleFocus}>
-              <Minimize2 size={15} aria-hidden="true" />
-              Exit focus
-            </button>
-          ) : (
-            <button
-              type="button"
-              className="tool-pill"
-              onClick={toggleFocus}
-              disabled={!plan}
-              title={plan ? 'Show only the clock and active task timer' : 'Build a plan first'}
-            >
-              <Focus size={15} aria-hidden="true" />
-              Focus
-            </button>
-          )}
-          <button
-            type="button"
-            className={`tool-pill${surface === 'ambient' ? ' is-on' : ''}`}
-            onClick={() => setSurface((current) => (current === 'calm' ? 'ambient' : 'calm'))}
-            aria-pressed={surface === 'ambient'}
-            title="Switch between Calm Paper and Ambient Nature"
-          >
-            {surface === 'calm' ? <Sun size={15} aria-hidden="true" /> : <Leaf size={15} aria-hidden="true" />}
-            {surface === 'calm' ? 'Calm' : 'Ambient'}
-          </button>
+          {plan ? (
+            focusMode ? (
+              <button type="button" className="tool-pill focus-exit" onClick={toggleFocus}>
+                <Minimize2 size={15} aria-hidden="true" />
+                {copy.exitFocus}
+              </button>
+            ) : (
+              <button
+                type="button"
+                className="tool-pill"
+                onClick={toggleFocus}
+                title="Show only the clock and active task timer (Esc to exit)"
+              >
+                <Focus size={15} aria-hidden="true" />
+                {copy.focus}
+              </button>
+            )
+          ) : null}
           <LanguageToggle value={language} onChange={handleLanguageChange} compact />
         </div>
       </header>
 
       {showReading ? (
-        <div className="reading-popover" id="reading-preferences" role="dialog" aria-label="Reading comfort">
+        <div
+          ref={readingPopoverRef}
+          className="reading-popover"
+          id="reading-preferences"
+          role="dialog"
+          aria-label={copy.reading}
+        >
           <div className="reading-popover__head">
-            <button type="button" className="icon-button" aria-label="Close reading comfort" onClick={() => setShowReading(false)}>
+            <button
+              type="button"
+              className="icon-button"
+              aria-label={copy.closeReading}
+              onClick={() => {
+                setShowReading(false)
+                readingTriggerRef.current?.focus()
+              }}
+            >
               <X size={16} aria-hidden="true" />
             </button>
           </div>
@@ -301,7 +328,7 @@ export default function App() {
         </div>
       ) : null}
 
-      <div className="tab-panel" hidden={tab !== 'plan'}>
+      <div className="tab-panel" id={tab === 'plan' ? 'main-content' : undefined} hidden={tab !== 'plan'}>
         {plan ? (
           <PlanScreen
             plan={plan}
@@ -309,25 +336,21 @@ export default function App() {
             provider={planMeta?.provider}
             model={planMeta?.model}
             onPlanChange={handlePlanChange}
-            onNewPlan={handleNewPlan}
+            onNewPlan={handleClearPlan}
             onFocusMinute={bumpFocus}
           />
         ) : (
-          <InputScreen
-            language={language}
-            onLanguageChange={handleLanguageChange}
-            onPlanReady={handlePlanReady}
-          />
+          <InputScreen language={language} onPlanReady={handlePlanReady} />
         )}
       </div>
 
-      <div className="tab-panel" hidden={tab !== 'reminders'}>
+      <div className="tab-panel" id={tab === 'reminders' ? 'main-content' : undefined} hidden={tab !== 'reminders'}>
         <main className="reminders-screen">
           <RemindersTab language={language} state={reminders} />
         </main>
       </div>
 
-      <ReminderToast language={language} state={reminders} />
+      {focusMode ? null : <ReminderToast language={language} state={reminders} />}
     </div>
   )
 }

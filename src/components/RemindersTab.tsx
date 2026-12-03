@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import type { FormEvent } from 'react'
+import type { FormEvent, KeyboardEvent } from 'react'
 import {
   Armchair,
   Bell,
@@ -12,11 +12,11 @@ import {
   Plus,
   RotateCcw,
   SkipForward,
-  Timer,
   Trash,
   Utensils,
   Volume2,
   VolumeX,
+  X,
 } from 'lucide-react'
 import type { Language } from '../types'
 import {
@@ -59,7 +59,7 @@ export function RemindersTab({ language, state }: RemindersTabProps) {
 }
 
 function StandaloneRemindersTab({ language }: { language: Language }) {
-  const state = useReminders({})
+  const state = useReminders({ language })
   return <RemindersView language={language} state={state} />
 }
 
@@ -77,7 +77,18 @@ function RemindersView({ language, state }: { language: Language; state: Reminde
   const isPaused = settings.paused
 
   function commitCustom() {
-    state.setCustomMinutes(Number(customWork), Number(customBreak))
+    const work = Math.min(180, Math.max(1, Math.round(Number(customWork) || settings.pomodoro.customWorkMinutes)))
+    const rest = Math.min(60, Math.max(1, Math.round(Number(customBreak) || settings.pomodoro.customBreakMinutes)))
+    state.setCustomMinutes(work, rest)
+    setCustomWork(String(work))
+    setCustomBreak(String(rest))
+  }
+
+  function handleCustomKeyDown(event: KeyboardEvent<HTMLInputElement>) {
+    if (event.key === 'Enter') {
+      event.preventDefault()
+      commitCustom()
+    }
   }
 
   function addReminder(event: FormEvent<HTMLFormElement>) {
@@ -88,13 +99,16 @@ function RemindersView({ language, state }: { language: Language; state: Reminde
     setDraftMinutes('30')
   }
 
+  const blockedLabel =
+    language === 'fil'
+      ? 'Naka-block sa browser settings'
+      : language === 'tl'
+        ? 'Naka-block sa browser settings'
+        : 'Blocked in browser settings'
+
   return (
     <section className={styles.tab} aria-labelledby="reminders-title">
       <header className={styles.tabHeader}>
-        <p className={styles.eyebrow}>
-          <Timer size={16} aria-hidden="true" />
-          {copy.pomodoroTitle}
-        </p>
         <h1 id="reminders-title">{copy.title}</h1>
         <p className={styles.subtitle}>{copy.subtitle}</p>
       </header>
@@ -142,6 +156,7 @@ function RemindersView({ language, state }: { language: Language; state: Reminde
                   value={customWork}
                   onChange={(event) => setCustomWork(event.target.value)}
                   onBlur={commitCustom}
+                  onKeyDown={handleCustomKeyDown}
                 />
                 <span className={styles.unit}>{copy.minutesShort}</span>
               </label>
@@ -155,6 +170,7 @@ function RemindersView({ language, state }: { language: Language; state: Reminde
                   value={customBreak}
                   onChange={(event) => setCustomBreak(event.target.value)}
                   onBlur={commitCustom}
+                  onKeyDown={handleCustomKeyDown}
                 />
                 <span className={styles.unit}>{copy.minutesShort}</span>
               </label>
@@ -239,6 +255,7 @@ function RemindersView({ language, state }: { language: Language; state: Reminde
                 reminder={reminder}
                 language={language}
                 state={state}
+                paused={isPaused}
               />
             ))}
           </ul>
@@ -304,7 +321,7 @@ function RemindersView({ language, state }: { language: Language; state: Reminde
             onClick={() => {
               void state.enableNotifications()
             }}
-            disabled={!state.notificationsSupported || state.notificationsOn}
+            disabled={!state.notificationsSupported || state.notificationsOn || state.notificationsDenied}
           >
             {state.notificationsOn ? (
               <Bell size={16} aria-hidden="true" />
@@ -315,7 +332,9 @@ function RemindersView({ language, state }: { language: Language; state: Reminde
               ? copy.notifyUnsupported
               : state.notificationsOn
                 ? copy.notifyOn
-                : copy.notifyOff}
+                : state.notificationsDenied
+                  ? blockedLabel
+                  : copy.notifyOff}
           </button>
         </div>
         <p className={styles.footerNote}>{copy.footerNote}</p>
@@ -328,12 +347,22 @@ function ReminderRow({
   reminder,
   language,
   state,
+  paused,
 }: {
   reminder: Reminder
   language: Language
   state: RemindersController
+  paused: boolean
 }) {
   const copy = remindersCopy(language)
+  const [feedback, setFeedback] = useState('')
+  const minutesLeft = Math.max(0, Math.ceil((reminder.nextAt - state.now) / 60_000))
+
+  function flash(message: string) {
+    setFeedback(message)
+    window.setTimeout(() => setFeedback(''), 2000)
+  }
+
   return (
     <li className={`${styles.reminderRow} ${reminder.enabled ? '' : styles.reminderRowOff}`}>
       <div className={styles.reminderTop}>
@@ -346,23 +375,65 @@ function ReminderRow({
           <ReminderIcon kind={reminder.kind} />
           <span>{reminderLabel(reminder, language)}</span>
         </label>
-        <span className={styles.every}>{copy.everyMinutes(reminder.intervalMinutes)}</span>
+        <span className={styles.every}>
+          {copy.everyMinutes(reminder.intervalMinutes)}
+          {reminder.enabled && !paused
+            ? ` · ${minutesLeft <= 0 ? 'due now' : `${copy.nextIn} ${minutesLeft} ${copy.minutesShort}`}`
+            : ''}
+        </span>
       </div>
-      <div className={styles.reminderActions}>
-        <button type="button" className={styles.chip} onClick={() => state.snooze(reminder.id, 5)}>
-          {copy.snooze5}
-        </button>
-        <button type="button" className={styles.chip} onClick={() => state.snooze(reminder.id, 10)}>
-          {copy.snooze10}
-        </button>
-        <button type="button" className={styles.chip} onClick={() => state.didIt(reminder.id)}>
-          <Check size={14} aria-hidden="true" />
-          {copy.didIt}
-        </button>
-        <button type="button" className={styles.chip} onClick={() => state.skipForNow(reminder.id)}>
-          {copy.skipForNow}
-        </button>
-        {reminder.kind ? null : (
+
+      {reminder.enabled && !paused ? (
+        <div className={styles.reminderActions}>
+          <button
+            type="button"
+            className={styles.chip}
+            onClick={() => {
+              state.snooze(reminder.id, 5)
+              flash(`${copy.nextIn} 5 ${copy.minutesShort}`)
+            }}
+          >
+            {copy.snooze5}
+          </button>
+          <button
+            type="button"
+            className={styles.chip}
+            onClick={() => {
+              state.snooze(reminder.id, 10)
+              flash(`${copy.nextIn} 10 ${copy.minutesShort}`)
+            }}
+          >
+            {copy.snooze10}
+          </button>
+          <button
+            type="button"
+            className={styles.chip}
+            onClick={() => {
+              state.didIt(reminder.id)
+              flash(`${copy.nextIn} ${reminder.intervalMinutes} ${copy.minutesShort}`)
+            }}
+          >
+            <Check size={14} aria-hidden="true" />
+            {copy.didIt}
+          </button>
+          {feedback ? (
+            <span className={styles.every} role="status">
+              {feedback}
+            </span>
+          ) : null}
+          {reminder.kind ? null : (
+            <button
+              type="button"
+              className={styles.deleteButton}
+              aria-label={`${copy.delete} ${reminderLabel(reminder, language)}`}
+              onClick={() => state.deleteReminder(reminder.id)}
+            >
+              <Trash size={15} aria-hidden="true" />
+            </button>
+          )}
+        </div>
+      ) : reminder.kind ? null : (
+        <div className={styles.reminderActions}>
           <button
             type="button"
             className={styles.deleteButton}
@@ -371,8 +442,8 @@ function ReminderRow({
           >
             <Trash size={15} aria-hidden="true" />
           </button>
-        )}
-      </div>
+        </div>
+      )}
     </li>
   )
 }
@@ -395,6 +466,14 @@ export function ReminderToast({
           <strong>{copy.dueTitle}</strong>
           <p>{copy.dueHint}</p>
         </div>
+        <button
+          type="button"
+          className={styles.toastClose}
+          aria-label="Close reminders"
+          onClick={state.dismissAllDue}
+        >
+          <X size={16} aria-hidden="true" />
+        </button>
       </div>
       <ul className={styles.toastList}>
         {state.dueReminders.map((reminder) => (
@@ -413,9 +492,6 @@ export function ReminderToast({
               <button type="button" className={styles.chip} onClick={() => state.didIt(reminder.id)}>
                 <Check size={14} aria-hidden="true" />
                 {copy.didIt}
-              </button>
-              <button type="button" className={styles.chip} onClick={() => state.skipForNow(reminder.id)}>
-                {copy.skipForNow}
               </button>
             </div>
           </li>

@@ -53,9 +53,9 @@
 }
 
 .stepButton {
-  min-width: 34px;
-  min-height: 34px;
-  padding: 0 8px;
+  min-width: 38px;
+  min-height: 38px;
+  padding: 0 10px;
 }
 
 .stepButton:hover:enabled,
@@ -136,12 +136,16 @@
   zoom: var(--reading-font-scale);
 }
 
-:global(body) {
-  line-height: var(--reading-line-height);
-}
-
+:global(body),
 :global(p),
-:global(li) {
+:global(li),
+:global(textarea),
+:global(.input-intro > p),
+:global(.first-step__detail),
+:global(.step-card__body > p),
+:global(.clarity-grid li),
+:global(.clarification textarea),
+:global(#brief) {
   line-height: var(--reading-line-height);
 }
 
@@ -157,8 +161,22 @@
   word-spacing: 0.08em;
 }
 
-:global(:root[data-reading-contrast='calm']) body {
+/* Calm contrast genuinely softens harsh white glare and strips distracting gradients/shadows. */
+:global(:root[data-reading-contrast='calm']) {
+  --paper: #eef2f0;
+  --paper-deep: #dfe7e4;
+  --card: #f6f8f7;
+  --ink: #1e3745;
+  --ink-2: #314e5e;
+  --ink-3: #466373;
+  --line: #cbd6d3;
+  --line-strong: #9cb0ab;
+}
+
+:global(:root[data-reading-contrast='calm']) body,
+:global(:root[data-reading-contrast='calm']) .app {
   background-image: none;
+  background-color: var(--paper);
 }
 
 :global(:root[data-reading-contrast='calm']) * {

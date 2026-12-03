@@ -23,6 +23,7 @@ interface GoogleOAuth2 {
     client_id: string
     scope: string
     callback: (response: GoogleTokenResponse) => void
+    error_callback?: (error: { type?: string; message?: string }) => void
   }) => GoogleTokenClient
 }
 
@@ -131,6 +132,10 @@ function calendarEvent(step: PlanStep, plan: Plan, language: Language): Record<s
   }
 }
 
+export function isGoogleCalendarSyncConfigured(): boolean {
+  return Boolean(publicClientId())
+}
+
 function publicClientId(): string {
   const env = (import.meta as { env?: Record<string, string | undefined> }).env
   return env?.VITE_GOOGLE_CLIENT_ID?.trim() || ''
@@ -149,6 +154,7 @@ async function loadGsiScript(): Promise<void> {
 
   const existing = document.querySelector<HTMLScriptElement>(`script[src="${GOOGLE_GSI_SRC}"]`)
   if (existing) {
+    if (existing.dataset.loaded === 'true') return
     await new Promise<void>((resolve, reject) => {
       existing.addEventListener('load', () => resolve(), { once: true })
       existing.addEventListener('error', () => reject(new Error('Google Identity Services failed to load.')), {
@@ -163,7 +169,10 @@ async function loadGsiScript(): Promise<void> {
     script.src = GOOGLE_GSI_SRC
     script.async = true
     script.defer = true
-    script.onload = () => resolve()
+    script.onload = () => {
+      script.dataset.loaded = 'true'
+      resolve()
+    }
     script.onerror = () => reject(new Error('Google Identity Services failed to load.'))
     document.head.appendChild(script)
   })
@@ -189,24 +198,37 @@ async function requestAccessToken(clientId: string, loadScript: () => Promise<vo
   if (!oauth2) throw new Error('Google Identity Services is unavailable.')
 
   return new Promise<string>((resolve, reject) => {
+    let settled = false
+    const finish = (fn: () => void) => {
+      if (settled) return
+      settled = true
+      fn()
+    }
     try {
       const client = oauth2.initTokenClient({
         client_id: clientId,
         scope: GOOGLE_CALENDAR_SCOPE,
         callback: (response) => {
-          if (response.error || !response.access_token) {
-            reject(new Error(response.error_description || response.error || 'Google sign-in was cancelled.'))
-            return
-          }
-          accessToken = response.access_token
-          const lifetimeSeconds = Math.max(60, (response.expires_in ?? 3600) - 60)
-          tokenExpiresAt = Date.now() + lifetimeSeconds * 1000
-          resolve(response.access_token)
+          finish(() => {
+            if (response.error || !response.access_token) {
+              reject(new Error(response.error_description || response.error || 'Google sign-in was cancelled.'))
+              return
+            }
+            accessToken = response.access_token
+            const lifetimeSeconds = Math.max(60, (response.expires_in ?? 3600) - 60)
+            tokenExpiresAt = Date.now() + lifetimeSeconds * 1000
+            resolve(response.access_token)
+          })
+        },
+        error_callback: (error) => {
+          finish(() => {
+            reject(new Error(error?.message || 'Google sign-in was cancelled.'))
+          })
         },
       })
       client.requestAccessToken({ prompt: '' })
     } catch (error) {
-      reject(error)
+      finish(() => reject(error))
     }
   })
 }
