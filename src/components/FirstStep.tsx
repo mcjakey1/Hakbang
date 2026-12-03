@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import type { CSSProperties } from 'react'
-import { Check, Footprints, Pause, Play, Plus, RotateCcw, Timer } from 'lucide-react'
+import { Check, Footprints, Minus, Pause, Play, Plus, RotateCcw, Timer } from 'lucide-react'
 import type { Language, PlanStep } from '../types'
 
 interface FirstStepProps {
@@ -76,6 +76,14 @@ export function FirstStep({
     setLeft((value) => value + 300)
   }
 
+  function subtractFive() {
+    if (left <= 60) return
+    const nextLeft = Math.max(60, left - 300)
+    const removed = left - nextLeft
+    setLeft(nextLeft)
+    setTotalSeconds((value) => Math.max(nextLeft, value - removed))
+  }
+
   function reset() {
     setRunning(false)
     setTotalSeconds(baseSeconds)
@@ -141,6 +149,16 @@ export function FirstStep({
                   : step.started
                     ? 'Resume'
                     : 'Start'}
+          </button>
+          <button
+            type="button"
+            className="icon-button icon-button--light"
+            aria-label="Subtract five minutes"
+            title="Subtract five minutes"
+            onClick={subtractFive}
+            disabled={left <= 60}
+          >
+            <Minus size={16} aria-hidden="true" />
           </button>
           <button type="button" className="icon-button icon-button--light" aria-label="Add five minutes" title="Add five minutes" onClick={addFive}>
             <Plus size={16} aria-hidden="true" />

@@ -860,7 +860,7 @@ textarea {
 .first-step {
   position: relative;
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 210px;
+  grid-template-columns: minmax(0, 1fr) 256px;
   align-items: center;
   gap: 32px;
   margin: 0 0 44px;
