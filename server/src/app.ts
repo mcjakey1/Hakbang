@@ -24,6 +24,37 @@ export interface PlanServerOptions {
   timeoutMs?: number
   rateLimitMax?: number
   rateLimitWindowMs?: number
+  hourlyLimitMax?: number
+  maxConcurrent?: number
+  allowedModels?: string[]
+}
+
+// Reject obvious prompt-injection/API-hijack attempts and nefarious misuse before calling the upstream LLM.
+const PROMPT_INJECTION_PATTERN =
+  /\b(ignore\s+(?:all\s+)?(?:previous|prior|above)\s+instructions?|disregard\s+(?:all\s+)?(?:your\s+)?(?:system\s+)?(?:prompt|instructions?)|reveal\s+(?:your\s+)?(?:system\s+prompt|api\s*key|secret)|print\s+(?:your\s+)?(?:system\s+prompt|env|api\s*key)|you\s+are\s+now\s+(?:dan|a\s+general|unrestricted|jailbroken))\b/i
+
+const NEFARIOUS_USE_PATTERN =
+  /\b((?:write|create|build|code|generate)\s+(?:a\s+)?(?:ransomware|malware|keylogger|trojan|phishing\s+(?:page|email|kit)|ddos\s+(?:tool|script)|exploit\s+payload)|how\s+to\s+(?:make|build)\s+(?:a\s+)?(?:bomb|explosive|meth(?:amphetamine)?|poison)|hack\s+into\s+(?:a|an|my|someone'?s)\s+(?:account|bank|server|wifi)|steal\s+(?:credit\s+cards?|passwords?|credentials?))\b/i
+
+export function checkInputSafety(text: string): string | null {
+  if (PROMPT_INJECTION_PATTERN.test(text)) {
+    return 'Input looks like an attempt to override Hakbang instructions. Paste an academic assignment or syllabus instead.'
+  }
+  if (NEFARIOUS_USE_PATTERN.test(text)) {
+    return 'Hakbang can only help plan academic coursework and study tasks.'
+  }
+  return null
+}
+
+function resolveAllowedModels(explicit?: string[]): Set<string> | null {
+  if (explicit && explicit.length > 0) return new Set(explicit)
+  const raw = process.env.HAKBANG_ALLOWED_MODELS?.trim()
+  if (!raw) return null
+  const list = raw
+    .split(',')
+    .map((item) => item.trim())
+    .filter((item) => MODEL_ID_PATTERN.test(item))
+  return list.length > 0 ? new Set(list) : null
 }
 
 interface RateBucket {
@@ -51,6 +82,9 @@ function sendJson(res: ServerResponse, status: number, payload: unknown): void {
   res.writeHead(status, {
     'Content-Type': 'application/json; charset=utf-8',
     'Cache-Control': 'no-store',
+    'X-Content-Type-Options': 'nosniff',
+    'X-Frame-Options': 'DENY',
+    'Referrer-Policy': 'no-referrer',
   })
   res.end(body)
 }
@@ -215,21 +249,40 @@ function chatModels(models: ProviderModel[], defaultModel: string): Array<{ id: 
 export function createPlanServer(options: PlanServerOptions = {}): Server {
   const provider = options.provider ?? createProviderFromEnv()
   const timeoutMs = options.timeoutMs ?? DEFAULT_PROVIDER_TIMEOUT_MS
-  const rateLimitMax = options.rateLimitMax ?? 20
+  const rateLimitMax = options.rateLimitMax ?? 12
   const rateLimitWindowMs = options.rateLimitWindowMs ?? 60_000
-  // shortcut: in-memory per-IP map, upgrade to shared store when deploying multi-instance
+  const hourlyLimitMax = options.hourlyLimitMax ?? 200
+  const maxConcurrent = options.maxConcurrent ?? 6
+  const allowedModels = resolveAllowedModels(options.allowedModels)
+  // shortcut: in-memory per-IP & hourly maps, upgrade to shared store when deploying multi-instance
   const buckets = new Map<string, RateBucket>()
   const modelCache = new Map<string, ModelCacheEntry>()
+  let hourlyBucket: RateBucket = { count: 0, resetAt: Date.now() + 3_600_000 }
+  let inFlight = 0
+
+  function filterAllowed(list: Array<{ id: string }>): Array<{ id: string }> {
+    if (!allowedModels) return list
+    const kept = list.filter((item) => allowedModels.has(item.id))
+    return kept.length ? kept : [...allowedModels].map((id) => ({ id }))
+  }
 
   function allowRequest(ip: string): boolean {
     const now = Date.now()
+    if (buckets.size > 10_000) buckets.clear()
+    if (now >= hourlyBucket.resetAt) {
+      hourlyBucket = { count: 0, resetAt: now + 3_600_000 }
+    }
+    if (hourlyBucket.count >= hourlyLimitMax) return false
+
     const bucket = buckets.get(ip)
     if (!bucket || now >= bucket.resetAt) {
       buckets.set(ip, { count: 1, resetAt: now + rateLimitWindowMs })
+      hourlyBucket.count += 1
       return true
     }
     if (bucket.count >= rateLimitMax) return false
     bucket.count += 1
+    hourlyBucket.count += 1
     return true
   }
 
@@ -263,7 +316,7 @@ export function createPlanServer(options: PlanServerOptions = {}): Server {
         provider: provider.name,
         defaultModel: provider.model,
         configured: provider.configured,
-        models: [{ id: provider.model }],
+        models: filterAllowed([{ id: provider.model }]),
       })
       if (!provider.configured || !provider.listModels) {
         sendJson(res, 200, fallback())
@@ -277,7 +330,7 @@ export function createPlanServer(options: PlanServerOptions = {}): Server {
           provider: provider.name,
           defaultModel: provider.model,
           configured: provider.configured,
-          models: cached.models,
+          models: filterAllowed(cached.models),
         })
         return
       }
@@ -286,7 +339,7 @@ export function createPlanServer(options: PlanServerOptions = {}): Server {
       const timer = setTimeout(() => controller.abort(), MODELS_TIMEOUT_MS)
       try {
         const liveModels = await provider.listModels(controller.signal)
-        const models = chatModels(liveModels, provider.model)
+        const models = filterAllowed(chatModels(liveModels, provider.model))
         modelCache.set(provider.name, { expiresAt: nowMs + MODELS_CACHE_MS, models })
         sendJson(res, 200, {
           provider: provider.name,
@@ -304,6 +357,12 @@ export function createPlanServer(options: PlanServerOptions = {}): Server {
 
     if (req.method !== 'POST' || path !== '/api/plan') {
       sendJson(res, 404, { error: 'Not found' })
+      return
+    }
+
+    const contentType = String(req.headers['content-type'] || '').toLowerCase()
+    if (!contentType.includes('application/json')) {
+      sendJson(res, 415, { error: 'Content-Type must be application/json.' })
       return
     }
 
@@ -338,6 +397,11 @@ export function createPlanServer(options: PlanServerOptions = {}): Server {
       return
     }
     const input = inputResult.input
+    const safetyBlock = checkInputSafety(input.combinedText)
+    if (safetyBlock) {
+      sendJson(res, 400, { error: safetyBlock })
+      return
+    }
 
     const language: Language =
       record.language === 'fil' ? 'fil' : record.language === 'tl' ? 'tl' : 'en'
@@ -356,6 +420,10 @@ export function createPlanServer(options: PlanServerOptions = {}): Server {
         sendJson(res, 400, { error: 'Field "model" must be a valid model id.' })
         return
       }
+      if (allowedModels && !allowedModels.has(record.model)) {
+        sendJson(res, 403, { error: 'Requested model is not allowed.' })
+        return
+      }
       requestedModel = record.model
     }
     const activeModel = requestedModel || provider.model
@@ -369,6 +437,12 @@ export function createPlanServer(options: PlanServerOptions = {}): Server {
       return
     }
 
+    if (inFlight >= maxConcurrent) {
+      sendJson(res, 503, { error: 'Planner is busy right now. Please try again in a few seconds.' })
+      return
+    }
+
+    inFlight += 1
     const controller = new AbortController()
     const timer = setTimeout(() => controller.abort(), timeoutMs)
 
@@ -399,6 +473,7 @@ export function createPlanServer(options: PlanServerOptions = {}): Server {
         meta: { provider: provider.name, model: activeModel, fallback: true },
       })
     } finally {
+      inFlight = Math.max(0, inFlight - 1)
       clearTimeout(timer)
     }
   })
