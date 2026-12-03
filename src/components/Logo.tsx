@@ -1,17 +1,13 @@
-export function Logo({ size = 30 }: { size?: number }) {
+export function Logo({ size = 36 }: { size?: number }) {
+  const width = Math.round(size * (640 / 287))
   return (
-    <svg
+    <img
       className="brand-mark"
-      width={size}
+      src="/hakbang-logo.png"
+      alt="Hakbang"
+      width={width}
       height={size}
-      viewBox="0 0 32 32"
-      fill="none"
-      aria-hidden="true"
-      focusable="false"
-    >
-      <rect x="2" y="21" width="8" height="9" rx="3" fill="#86B2C9" />
-      <rect x="12" y="13" width="8" height="17" rx="3" fill="#4E94BA" />
-      <rect x="22" y="3" width="8" height="27" rx="3" fill="#165978" />
-    </svg>
+      decoding="async"
+    />
   )
 }

@@ -1,8 +1,6 @@
 <p align="center">
-  <img src="public/favicon.svg" alt="Hakbang stepping-path mark" width="72">
+  <img src="public/hakbang-logo.png" alt="Hakbang" width="280">
 </p>
-
-<h1 align="center">Hakbang</h1>
 
 <p align="center">
   <strong>Every mind. Every step.</strong><br>
@@ -26,7 +24,7 @@
 </p>
 
 <p align="center">
-  <img src="docs/images/desktop-input.png" alt="Hakbang calm desktop dashboard showing live clock, file upload bar, model selector, and language toggle" width="860">
+  <img src="docs/images/plan-focus.png" alt="Hakbang active plan screen showing a dated research paper plan, an 8-minute first step card with timer controls, a Taglish bridge, and a Read aloud button" width="860">
 </p>
 
 ## The problem
@@ -41,16 +39,31 @@ The app supports neurodivergent university students in the Philippines. Its desi
 
 <table>
   <tr>
-    <td width="64%" valign="top">
-      <img src="docs/images/desktop-input.png" alt="Desktop input view with live clock, attachment uploader, live NyoLab model picker, and trilingual selector" width="100%">
-      <br><sub><strong>Calm desktop entry.</strong> Live time anchor, drag-and-drop image or PDF upload, live model selector, and one clear primary action above the fold.</sub>
+    <td width="50%" valign="top">
+      <img src="docs/images/desktop-input.png" alt="Calm input screen with the Hakbang wordmark, Plan, Lab, and Reminders tabs, live clock, and drag-and-drop file uploader" width="100%">
+      <br><sub><strong>Calm brief entry.</strong> Paste text or drop images, PDFs, and Markdown briefs above the fold with zero account friction.</sub>
     </td>
-    <td width="36%" valign="top" align="center">
-      <img src="docs/images/mobile-input.png" alt="Mobile layout at 390 pixels wide showing responsive header, tabs, and upload form" width="260">
-      <br><sub><strong>Mobile layout (390 px).</strong> Clean stacked controls with readable typography and touch-friendly targets.</sub>
+    <td width="50%" valign="top">
+      <img src="docs/images/reading-bionic.png" alt="Unified Reading Comfort panel with text scaling, language switcher, line spacing, font choices, Bionic reading toggle, and Read aloud toggle applied to the active plan" width="100%">
+      <br><sub><strong>Reading comfort and Bionic Reading.</strong> Adjust text size, language, font, contrast, Bionic fixation, and Read aloud in one calm panel.</sub>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top">
+      <img src="docs/images/lab-bench.png" alt="Lab Bench view displaying objectives, deliverables, materials checklist, Read aloud buttons, and a step progress tracker with Bionic Reading active" width="100%">
+      <br><sub><strong>Lab Bench mode.</strong> Turns lab manuals into a structured materials checklist and sequential procedure path with Read aloud support.</sub>
+    </td>
+    <td width="50%" valign="top">
+      <img src="docs/images/reminders-pomodoro.png" alt="Reminders tab with Gentle Pomodoro presets on the left and water, eye-rest, stretch, and snack body-care reminders with snooze controls on the right" width="100%">
+      <br><sub><strong>Gentle Pomodoro and body-care reminders.</strong> Customizable 15/3, 25/5, and 50/10 focus rhythms paired with zero-guilt hydration, eye-rest, and stretch nudges.</sub>
     </td>
   </tr>
 </table>
+
+<p align="center">
+  <img src="docs/images/mobile-input.png" alt="Hakbang responsive mobile layout at 390 pixels wide showing the logo, workspace tabs, clock, and brief upload controls" width="260">
+  <br><sub><strong>Mobile layout (390 px).</strong> Stacked workspace controls with readable typography and touch-friendly targets.</sub>
+</p>
 
 ## Features
 

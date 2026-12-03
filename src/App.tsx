@@ -247,8 +247,7 @@ export default function App() {
       <header className="momentum-header">
         <div className="momentum-header__left">
           <div className="brand">
-            <Logo />
-            <span className="brand__name">hakbang</span>
+            <Logo size={36} />
           </div>
           <nav className="app-tabs" aria-label="Workspace">
             <button type="button" aria-current={tab === 'plan' ? 'page' : undefined} onClick={() => setTab('plan')}>
