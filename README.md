@@ -11,7 +11,7 @@
   <a href="#screenshots">Screenshots</a> ·
   <a href="#features">Features</a> ·
   <a href="#how-it-works">How it works</a> ·
-  <a href="#llm-providers">LLM providers</a> ·
+  <a href="#safeguards">Safeguards</a> ·
   <a href="#run-it-locally">Run it locally</a>
 </p>
 
@@ -121,12 +121,27 @@ The standalone Node 24 server in `server/` uses zero external runtime dependenci
 
 When `HAKBANG_LLM_PROVIDER` is unset, the server checks configured keys in this order: NyoLab, DeepSeek, Gemini, then OpenAI.
 
-### Safeguards and data handling
+## Safeguards
 
-- **No clinical claims.** The prompt and validator reject ADHD screening, diagnostic terms, symptom scores, GPA predictions, and shaming language.
-- **Honest estimates.** Every plan labels time estimates as guesses that the student can edit.
-- **Data minimization.** The server never logs or saves pasted coursework text or uploaded files, aligning with RA 10173 and NPC Advisory No. 2024-04.
-- **Minimal Google Calendar scope.** Direct sync requests `https://www.googleapis.com/auth/calendar.events` only and keeps the OAuth token in memory without persisting it.
+Hakbang enforces safeguards across three layers: clinical and learner safety, data privacy, and server-side API protection.
+
+| Layer | Control | Enforcement |
+|---|---|---|
+| Learner safety | Anti-diagnosis and anti-shame filter | `validateAndSanitizePlan` rejects ADHD/autism screening, clinical scores, GPA predictions, and shaming terms |
+| Learner agency | Editable plans and honest guesses | Every step, date, priority, and clarification draft is editable; time estimates are always labeled as guesses |
+| Sensory safety | Motion-safe celebration and calm surfaces | Confetti and animations respect `prefers-reduced-motion` and `data-reading-motion="reduced"` |
+| Privacy (RA 10173 / NPC 2024-04) | Session-only coursework and zero server logs | Plans stay in `sessionStorage` only; the server never logs or writes briefs or uploads to disk |
+| Calendar privacy | Narrowest Google OAuth scope | Requests `https://www.googleapis.com/auth/calendar.events` only and keeps tokens in memory |
+| Cost and model control | Server-side model allowlist | `HAKBANG_ALLOWED_MODELS` filters `GET /api/models` and returns `403` for unlisted models on `POST /api/plan` |
+| Misuse prevention | Prompt-injection and nefarious-use filter | `checkInputSafety` blocks jailbreaks, prompt/key extraction, malware, phishing, and weapon prompts with `400` before calling any LLM |
+| Prompt boundary | Untrusted coursework isolation | `buildUserPrompt` escapes `<<<COURSEWORK` markers and system prompt rule 14 treats pasted text strictly as data |
+| Abuse and DoS limits | Rate, concurrency, and payload caps | `12 req/min` per IP, `200 req/hr` global cap (`429`), max `6` concurrent LLM requests (`503`), `20,000`-char text cap, max `4` files, `5 MB` per image, `12 MB` body cap, `20 s` timeout |
+| Transport and CSRF | Origin, media type, and security headers | Localhost-only CORS allowlist, required `Content-Type: application/json` (`415`), `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer` |
+| Output integrity | Strict schema check and safe fallback | Strips control characters and HTML tags, verifies real calendar ISO dates and the `<= 10`-minute first step, and falls back to `buildPlan` on any error |
+
+- **Server-side keys only.** Provider API keys live in `.env` or gitignored `.env.local` and are never exposed through `VITE_` variables.
+- **Teacher authority.** Hakbang surfaces missing or unclear rules under **Uncertainties** so the student confirms requirements directly with the instructor.
+- **Automated coverage.** `server/test/app.ts` and `src/lib/llmPlanner.test.ts` test the model allowlist, prompt-injection and misuse blocking, rate and concurrency caps, `415` CSRF rejection, security headers, and diagnostic-field rejection.
 
 ## Run it locally
 
