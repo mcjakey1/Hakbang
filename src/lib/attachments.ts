@@ -150,10 +150,17 @@ export interface PdfTextOptions {
   maxPages?: number
 }
 
+function resolvePublicUrl(url: string): string {
+  if (/^https?:\/\//i.test(url) || typeof window === 'undefined' || !window.location?.origin) return url
+  return new URL(url, window.location.origin).href
+}
+
 async function loadVendoredPdf(moduleUrl: string, workerUrl: string): Promise<PdfModuleLike> {
   try {
-    const pdf = (await import(/* @vite-ignore */ moduleUrl)) as PdfModuleLike
-    pdf.GlobalWorkerOptions.workerSrc = workerUrl
+    const resolvedModule = resolvePublicUrl(moduleUrl)
+    const resolvedWorker = resolvePublicUrl(workerUrl)
+    const pdf = (await import(/* @vite-ignore */ resolvedModule)) as PdfModuleLike
+    pdf.GlobalWorkerOptions.workerSrc = resolvedWorker
     return pdf
   } catch {
     throw new AttachmentError('read-failed', 'The PDF reader could not load. Reload the page and try again.')
