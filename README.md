@@ -1,28 +1,32 @@
 <p align="center">
-  <img src="public/favicon.svg" alt="Hakbang mark" width="72">
+  <img src="public/favicon.svg" alt="Hakbang stepping-path mark" width="72">
 </p>
 
 <h1 align="center">Hakbang</h1>
 
 <p align="center">
-  <strong>Understand the brief. Start the assignment with one small step.</strong><br>
-  Hakbang turns one academic brief into confirmed requirements, uncertainties, a clarification message, and an editable dated plan for neurodivergent university students.
+  <strong>Every mind. Every step.</strong><br>
+  Hakbang turns one academic brief, PDF, or screenshot into confirmed requirements, uncertainties, a clarification message, and an editable dated plan for neurodivergent university students.
 </p>
 
 <p align="center">
+  <a href="#screenshots">Screenshots</a> ·
   <a href="#features">Features</a> ·
   <a href="#how-it-works">How it works</a> ·
   <a href="#llm-providers">LLM providers</a> ·
-  <a href="#run-it-locally">Run it locally</a> ·
-  <a href="#architecture">Architecture</a>
+  <a href="#run-it-locally">Run it locally</a>
 </p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/React-19-149eca?style=flat-square&logo=react&logoColor=white" alt="React 19">
-  <img src="https://img.shields.io/badge/TypeScript-7-3178c6?style=flat-square&logo=typescript&logoColor=white" alt="TypeScript 7">
-  <img src="https://img.shields.io/badge/Vite-8-646cff?style=flat-square&logo=vite&logoColor=white" alt="Vite 8">
-  <img src="https://img.shields.io/badge/Node.js-24-339933?style=flat-square&logo=node.js&logoColor=white" alt="Node.js 24">
-  <img src="https://img.shields.io/badge/Vitest-44%20tests-6e9f18?style=flat-square&logo=vitest&logoColor=white" alt="44 tests passing">
+  <img src="https://img.shields.io/badge/React-19-165978?style=flat-square&logo=react&logoColor=white" alt="React 19">
+  <img src="https://img.shields.io/badge/TypeScript-7-4E94BA?style=flat-square&logo=typescript&logoColor=white" alt="TypeScript 7">
+  <img src="https://img.shields.io/badge/Vite-8-12354A?style=flat-square&logo=vite&logoColor=white" alt="Vite 8">
+  <img src="https://img.shields.io/badge/Node.js-24-165978?style=flat-square&logo=node.js&logoColor=white" alt="Node.js 24">
+  <img src="https://img.shields.io/badge/Tests-112%20passing-4E94BA?style=flat-square" alt="112 tests passing">
+</p>
+
+<p align="center">
+  <img src="docs/images/desktop-input.png" alt="Hakbang calm desktop dashboard showing live clock, file upload bar, model selector, and language toggle" width="860">
 </p>
 
 ## The problem
@@ -33,81 +37,70 @@ Hakbang separates facts from guesses before the student starts work. It extracts
 
 The app supports neurodivergent university students in the Philippines. Its design follows brief organizational, time-management, and planning evidence (LaCount et al., 2018) and CAST UDL Guidelines 3.0.
 
-## Example workflow
+## Screenshots
 
-Paste one assignment brief into Hakbang:
-
-```text
-Research paper: The everyday cost of commuting
-Due: December 17, 2026 at 11:59 PM
-
-Write a 1,500-word research paper on how long commutes affect Filipino college students.
-Use at least 5 sources and follow APA 7 format.
-There is also a quiz on December 10 covering Weeks 5-6.
-```
-
-Hakbang generates an editable plan with four parts:
-
-- **Confirmed requirements:** Due December 17, 2026; 1,500 words; 5 sources; APA 7 format; quiz on December 10.
-- **Uncertainties:** Checks for missing details such as rubric weights or submission portal rules.
-- **Clarification message:** Drafts a polite message to the instructor in English, Filipino, or Taglish.
-- **Dated checklist:** Starts with one 8-minute step, spaces work backward from the due date, and adds 3 quiz-prep checkpoints.
+<table>
+  <tr>
+    <td width="64%" valign="top">
+      <img src="docs/images/desktop-input.png" alt="Desktop input view with live clock, attachment uploader, live NyoLab model picker, and trilingual selector" width="100%">
+      <br><sub><strong>Calm desktop entry.</strong> Live time anchor, drag-and-drop image or PDF upload, live model selector, and one clear primary action above the fold.</sub>
+    </td>
+    <td width="36%" valign="top" align="center">
+      <img src="docs/images/mobile-input.png" alt="Mobile layout at 390 pixels wide showing responsive header, tabs, and upload form" width="260">
+      <br><sub><strong>Mobile layout (390 px).</strong> Clean stacked controls with readable typography and touch-friendly targets.</sub>
+    </td>
+  </tr>
+</table>
 
 ## Features
 
-- **Under-ten-minute first step.** Hakbang places one concrete starting task first with a built-in timer to reduce starting friction.
+- **Under-ten-minute first step and per-task timers.** Hakbang places one concrete starting task first, and the student can activate the live countdown timer on any task in the plan.
 - **Confirmed requirements and uncertainties.** The planner separates verified brief facts from missing or ambiguous instructions.
-- **Self-advocacy clarification draft.** Hakbang prepares an editable message in English, Filipino, and Taglish so the student can ask the teacher clear questions.
-- **Grouped and prioritized checklist.** The planner organizes tasks into logical phases with 1-based priorities and honest time guesses.
-- **Full student ownership.** The student edits the title, details, date, and minutes of every step, adds custom steps, and deletes optional steps.
-- **Exam-prep checkpoints.** When the brief includes a quiz or exam date, Hakbang inserts three spaced review checkpoints before that date.
-- **Three language modes.** Generated plan copy switches cleanly between English (`en`), Filipino (`fil`), and Taglish (`tl`).
-- **Calendar export.** The app exports unfinished steps as an `.ics` file for standard calendar apps.
-- **Session-only privacy.** The app stores the active plan in `sessionStorage` only and clears the source text after building the plan.
-- **Offline deterministic fallback.** The local planner in `src/lib/planner.ts` works with no API key, no database, and no network call.
-
-### Active build track
-
-Three parallel implementation tasks are currently in progress and will update this README as they land:
-
-- **Live model selector and Google Calendar sync:** `GET /api/models`, per-request model override, per-step Google Calendar links, and Google Calendar API OAuth sync.
-- **Gentle reminders and Pomodoro tab:** Neurodivergent-friendly water, eye-rest, stretch, and customizable Pomodoro cycles with zero guilt prompts.
-- **File uploads, reading preferences, and calm dashboard UI:** Vendored PDF.js text extraction, image uploads, dyslexia-friendly reading controls, and a Momentum-inspired focus layout.
+- **Self-advocacy clarification draft.** Hakbang prepares an editable, copyable message in English (`en`), Filipino (`fil`), and Taglish (`tl`) so the student can ask the teacher clear questions.
+- **Grouped and prioritized checklist.** The planner organizes tasks into logical groups with 1-based priorities, keyboard-accessible Move Up and Move Down controls, and honest time guesses.
+- **Image, PDF, and text uploads.** Students can drop, browse, or paste images (`.png`, `.jpg`, `.webp`), `.pdf` syllabi (extracted offline via vendored PDF.js 5.6.205), and `.txt` or `.md` files.
+- **Live AI model dropdown.** The input bar fetches live chat models from `GET /api/models` (such as NyoLab's 20 chat models) and saves the preferred model in `localStorage`.
+- **Gentle reminders and Pomodoro tab.** A dedicated Reminders tab offers customizable Pomodoro rhythms (15/3, 25/5, 50/10, or custom) and zero-guilt water, eye-rest, stretch, and snack prompts with snooze, pause-all, and optional soft chime.
+- **Neurodivergent reading comfort and Focus Mode.** Students can adjust font scale, line spacing, dyslexia-friendly typography, reduced motion, Calm Paper vs. Ambient Nature surfaces, and distraction-free Focus Mode.
+- **Google Calendar sync and multi-format export.** Students can sync unfinished steps directly to Google Calendar via OAuth 2.0, open per-step Google Calendar links (`Asia/Manila`), or export `.ics`, Markdown, and JSON files.
+- **Session-only privacy and offline fallback.** Coursework stays in `sessionStorage` only, the server never logs or saves uploads, and the local deterministic planner works with no API key.
 
 ## How it works
 
 ```mermaid
 flowchart LR
-  A["Pasted brief or files"] --> B["Client adapter (llmPlanner.ts)"]
-  B --> C["Local API (POST /api/plan)"]
-  C --> D["LLM provider (NyoLab, DeepSeek, Gemini, OpenAI)"]
-  D --> E["Schema and safeguard validator"]
-  E -->|"Valid plan"| F["Editable plan and checklist"]
-  E -->|"Timeout, error, or unsafe output"| G["Offline fallback (buildPlan)"]
-  G --> F
+  A["Brief, PDF, or image"] --> B["Client extractor (attachments.ts + PDF.js)"]
+  B --> C["Client adapter (llmPlanner.ts)"]
+  C --> D["Local API (POST /api/plan)"]
+  D --> E["LLM provider (NyoLab, DeepSeek, Gemini, OpenAI)"]
+  E --> F["Schema and safeguard validator"]
+  F -->|"Valid plan"| G["Calm dashboard, timers, Clarity panel, Calendar sync"]
+  F -->|"Timeout, error, or unsafe output"| H["Offline fallback (buildPlan)"]
+  H --> G
 ```
 
-1. **Receive input.** The app accepts pasted coursework text up to 20,000 characters and up to 4 optional attachments.
-2. **Call the backend.** `generatePlanWithLLM` sends the request to `POST /api/plan` with a 20-second timeout.
-3. **Query one provider.** The server calls the configured LLM provider with the system prompt in `server/src/prompt.ts`.
+1. **Extract local files.** `extractAttachments` reads `.txt` and `.md` files, parses `.pdf` files with vendored PDF.js, and resizes images in the browser.
+2. **Select model and send request.** `generatePlanWithLLM` posts text, optional attachments, and the selected model ID to `POST /api/plan` with a 20-second timeout.
+3. **Query one provider.** The Node 24 server calls the configured LLM provider with the system prompt in `server/src/prompt.ts`.
 4. **Validate and sanitize.** `validateAndSanitizePlan` checks ISO dates, step structure, the 10-minute first-step limit, and anti-diagnosis safeguards.
-5. **Fall back safely.** If the API key is missing, the model times out, or validation fails, `buildPlan` returns a deterministic draft plan with `fallback: true`.
+5. **Fall back safely.** If no API key is configured, the provider times out, or validation fails, `buildPlan` returns a deterministic draft plan with `fallback: true`.
 
 | Stage | Module | Output |
 |---|---|---|
-| Deterministic parser | `src/lib/planner.ts` | Offline `Plan` with dates, checkpoints, requirements, uncertainties, and trilingual copy |
-| API server | `server/src/app.ts` | Validated `Plan` plus provider metadata (`fallback: false` or `true`) |
-| Client adapter | `src/lib/llmPlanner.ts` | Sanitized `Plan` safe for UI rendering |
-| Calendar export | `src/lib/ics.ts` | `.ics` calendar file for unfinished steps |
-| Session impact | `src/lib/impact.ts` | Session-only `plan_created`, `first_step_started`, and `first_step_done` timestamps |
+| Local file extractor | `src/lib/attachments.ts` | Resized base64 image data URLs and plain text from `.pdf`, `.txt`, and `.md` |
+| API server | `server/src/app.ts` | `/api/health`, `/api/models`, and `/api/plan` with caps, CORS, and rate limiting |
+| Client adapter | `src/lib/llmPlanner.ts` | Validated `Plan` and live model list from `fetchAvailableModels` |
+| Calendar integration | `src/lib/calendar.ts`, `src/lib/ics.ts` | Per-step Google Calendar URLs, Google Calendar API OAuth sync, and `.ics` export |
+| Reminders engine | `src/lib/reminders.ts` | Pomodoro focus/break timers, body-care reminders, snooze, and soft chime |
+| Reading comfort | `src/lib/readingPrefs.ts` | Font scale, spacing, font family, contrast, and reduced-motion preferences |
 
 ## LLM providers
 
-The optional Node 24 server in `server/` uses zero external runtime dependencies. It reads API keys from server environment variables only. Never prefix API keys with `VITE_`.
+The standalone Node 24 server in `server/` uses zero external runtime dependencies. It loads `.env` first and `.env.local` second (so local keys stay in gitignored `.env.local`). Never prefix API keys with `VITE_`.
 
 | Provider | Environment variables | Default model | Notes |
 |---|---|---|---|
-| NyoLab | `NYOLAB_API_KEY`, `NYOLAB_BASE_URL` | `deepseek-v4.1-flash` | OpenAI-compatible router; both variables are required |
+| NyoLab | `NYOLAB_API_KEY`, `NYOLAB_BASE_URL` | `deepseek-v4.1-flash` | OpenAI-compatible router; exposes live chat models via `GET /api/models` |
 | DeepSeek | `DEEPSEEK_API_KEY`, `DEEPSEEK_BASE_URL` | `deepseek-chat` | Default base URL is `https://api.deepseek.com/v1` |
 | Gemini | `GEMINI_API_KEY`, `GEMINI_MODEL` | `gemini-2.5-flash` | Supports inline image data |
 | OpenAI | `OPENAI_API_KEY`, `OPENAI_BASE_URL`, `OPENAI_MODEL` | `gpt-4o-mini` | Supports OpenAI-compatible endpoints |
@@ -118,9 +111,9 @@ When `HAKBANG_LLM_PROVIDER` is unset, the server checks configured keys in this 
 ### Safeguards and data handling
 
 - **No clinical claims.** The prompt and validator reject ADHD screening, diagnostic terms, symptom scores, GPA predictions, and shaming language.
-- **Honest estimates.** Every plan labels time estimates as guesses that the student can adjust.
+- **Honest estimates.** Every plan labels time estimates as guesses that the student can edit.
 - **Data minimization.** The server never logs or saves pasted coursework text or uploaded files, aligning with RA 10173 and NPC Advisory No. 2024-04.
-- **Teacher authority.** Hakbang surfaces uncertainties so the student confirms ambiguous rules directly with the instructor.
+- **Minimal Google Calendar scope.** Direct sync requests `https://www.googleapis.com/auth/calendar.events` only and keeps the OAuth token in memory without persisting it.
 
 ## Run it locally
 
@@ -146,17 +139,17 @@ npm run dev
 ```
 
 3. Open `http://127.0.0.1:5173` in your browser.
-4. Select a sample brief or paste your own assignment, then click **Build my plan**.
+4. Select a sample brief, drop a PDF or screenshot, or paste an assignment, then click **Build my plan**.
 
-### Live LLM server mode
+### Live LLM and Google Calendar mode
 
-1. Copy the sample environment file.
+1. Copy the sample environment file to a gitignored local file.
 
 ```bash
-cp .env.example .env
+cp .env.example .env.local
 ```
 
-2. Add one provider key and base URL to `.env` (or gitignored `.env.local`).
+2. Set one LLM provider and optional Google Cloud OAuth Web Client ID in `.env.local`.
 
 ```env
 PORT=8787
@@ -167,6 +160,7 @@ NYOLAB_BASE_URL=https://llm.nyolab.ai/api/public/v1
 NYOLAB_MODEL=deepseek-v4.1-flash
 VITE_PLANNER=llm
 VITE_API_URL=http://127.0.0.1:8787
+VITE_GOOGLE_CLIENT_ID=your_google_oauth_web_client_id.apps.googleusercontent.com
 ```
 
 3. Start the backend server in a second terminal.
@@ -175,11 +169,11 @@ VITE_API_URL=http://127.0.0.1:8787
 npm --prefix server run dev
 ```
 
-4. Check server health at `http://127.0.0.1:8787/api/health`.
+4. Check server health at `http://127.0.0.1:8787/api/health` and live models at `http://127.0.0.1:8787/api/models`.
 
 ### Run checks
 
-Run the frontend tests, linter, and production build:
+Run the frontend test suite (87 tests), linter, and production build:
 
 ```bash
 npm test
@@ -187,7 +181,7 @@ npm run lint
 npm run build
 ```
 
-Run the server tests and typecheck:
+Run the server test suite (25 tests) and typecheck:
 
 ```bash
 npm --prefix server test
@@ -198,31 +192,42 @@ npm --prefix server run typecheck
 
 ```text
 src/
-  App.tsx                 View state, session restore, and language state
-  types.ts                Plan, step, clarification, and attachment types
-  index.css               Design tokens and responsive layout
-  components/             Input screen, plan view, first-step timer, step cards, add-step form
-  lib/planner.ts          Deterministic parser and offline plan builder
-  lib/llmPlanner.ts       Client adapter, strict validator, and sanitizer
-  lib/date.ts             Date helpers and English, Filipino, and Taglish formatters
-  lib/ics.ts              Calendar export for unfinished steps
-  lib/impact.ts           Session-only impact metric events
-  lib/samples.ts          Relative-dated demo briefs
+  App.tsx                     Momentum-inspired shell, live clock, Focus Mode, tabs, session restore
+  types.ts                    Plan, step, clarification, language, and attachment contracts
+  index.css                   Hakbang brand tokens (#4E94BA/#86B2C9/#165978/#C7E5F5/#12354A) and layout
+  components/
+    InputScreen.tsx           Centered input, file/image uploader, live model selector, language picker
+    PlanScreen.tsx            Active focus timer, Clarity panel, collapsible grouped Task Inbox, exports
+    FirstStep.tsx             Active task timer card with start, pause, reset, +5m, and done actions
+    StepCard.tsx              Step editing, priority reorder, per-task timer trigger, Google Calendar link
+    RemindersTab.tsx          Gentle Pomodoro cycles, body-care reminders, and global ReminderToast
+    ReadingPrefsBar.tsx       Neurodivergent reading comfort popover controls
+  lib/
+    planner.ts                Deterministic parser and offline trilingual plan builder
+    llmPlanner.ts             LLM API client, model list fetcher, strict validator, and sanitizer
+    attachments.ts            Browser image resizer and offline PDF.js/TXT/MD text extractor
+    calendar.ts               Google Calendar deep links and Google Identity Services OAuth sync
+    ics.ts                    .ics calendar export for unfinished steps
+    planExport.ts             JSON and Markdown checklist export
+    reminders.ts              Pomodoro and gentle body-care reminder state engine
+    readingPrefs.ts           Reading preference persistence and DOM token application
+    impact.ts                 Session-only impact metric events
+public/vendor/                Vendored PDF.js 5.6.205 runtime, worker, and Apache-2.0 license
 server/
-  src/index.ts            Environment loader and HTTP server entry
-  src/app.ts              /api/health and /api/plan routes, CORS, caps, and rate limiting
-  src/providers.ts        NyoLab, DeepSeek, Gemini, and OpenAI adapters
-  src/prompt.ts           System and user prompt builder
-  test/                   Node test suites for HTTP routes and providers
+  src/index.ts                .env and .env.local loader and HTTP server entry
+  src/app.ts                  /api/health, /api/models, and /api/plan routes with caps and rate limiting
+  src/providers.ts            NyoLab, DeepSeek, Gemini, and OpenAI adapters
+  src/prompt.ts               Hakbang system and user prompt builder
+  test/                       25 Node tests for routes and providers
 docs/
-  PLAN.md                 Two-phase architecture and implementation plan
+  PLAN.md                     Full architecture and two-phase build specification
+  PR1-NEUROLAB-AUDIT.md       Audit of PR #1 (feature/neurolab) cherry-picked modules
+  MANUAL-STEPS.docx           Manual setup checklist (GitHub push, Google OAuth, key rotation)
 ```
-
-See [docs/PLAN.md](docs/PLAN.md) for the full roadmap and phase specifications.
 
 ## Known limits
 
-- **Single main due date in offline mode.** The deterministic fallback extracts one primary due date plus exam checkpoints when a brief lists many deadlines.
-- **Vision model requirement for images.** Reading uploaded screenshots requires a vision-capable model; text-only models trigger the offline draft with an explanatory note.
-- **Local rate limiting.** The server enforces an in-memory per-IP rate limit of 20 requests per minute, which suits local demos rather than multi-instance hosting.
-- **No database or account sync.** Clearing the browser session removes the active plan.
+- **Vision model requirement for images.** Reading uploaded screenshots requires a vision-capable model (such as `minicpm-v-4.5` or `gpt-6-sol` on NyoLab); text-only models return a draft fallback with an explanatory note.
+- **Text-only PDF extraction.** Vendored PDF.js extracts embedded text layers and does not run OCR on scanned image-only PDFs.
+- **Local rate limiting.** The server enforces an in-memory per-IP limit of 20 requests per minute, suited to local demos rather than multi-instance hosting.
+- **Session-only persistence.** Reloading keeps the active plan within the browser session, and clearing the session removes it completely.

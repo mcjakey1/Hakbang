@@ -184,16 +184,12 @@ export function InputScreen({ language, onLanguageChange, onPlanReady }: InputSc
   return (
     <main className="input-screen momentum-input">
       <section className="input-intro" aria-labelledby="input-title">
-        <p className="eyebrow">
-          <span className="eyebrow__dot" />
-          Hakbang · clarity first
-        </p>
         <h1 id="input-title">
           What are we <em>making sense of?</em>
         </h1>
         <p>
-          Paste the messy brief, drop a screenshot, or upload the syllabus. Hakbang separates the confirmed
-          requirements from the questions worth asking, then gives you one small place to start.
+          Every mind. Every step. Paste a messy brief, drop a screenshot, or upload a syllabus to separate
+          confirmed requirements from questions worth asking—and start with one small step.
         </p>
       </section>
 
@@ -213,7 +209,6 @@ export function InputScreen({ language, onLanguageChange, onPlanReady }: InputSc
       >
         <div className="prompt-card__head">
           <div>
-            <p className="card-kicker">One instruction, one calm place</p>
             <h2 id="prompt-title">Drop the brief here</h2>
           </div>
           <span className="prompt-card__icon" aria-hidden="true">
