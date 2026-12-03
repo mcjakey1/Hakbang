@@ -210,11 +210,11 @@ export function FirstStep({
             aria-label="Subtract five minutes"
             title="Subtract five minutes"
             onClick={subtractFive}
-            disabled={left <= 60}
+            disabled={step.done || left <= 60}
           >
             <Minus size={16} aria-hidden="true" />
           </button>
-          <button type="button" className="icon-button icon-button--light" aria-label="Add five minutes" title="Add five minutes" onClick={addFive}>
+          <button type="button" className="icon-button icon-button--light" aria-label="Add five minutes" title="Add five minutes" onClick={addFive} disabled={step.done}>
             <Plus size={16} aria-hidden="true" />
           </button>
           <button type="button" className="icon-button icon-button--light" aria-label="Reset timer" title="Reset timer" onClick={reset}>

@@ -13,6 +13,7 @@ import {
 } from 'lucide-react'
 import type { Language, Plan, PlanAttachment } from '../types'
 import { AttachmentError, estimateDataUrlBytes, extractAttachments } from '../lib/attachments'
+import { type LabGuide, detectLabManuals } from '../lib/labManual'
 import { buildPlan } from '../lib/planner'
 import {
   MAX_ATTACHMENTS,
@@ -34,6 +35,7 @@ interface InputScreenProps {
     plan: Plan,
     meta: { fallback: boolean; provider?: string; model?: string },
   ) => void
+  onLabManualsReady?: (guides: LabGuide[]) => void
 }
 
 function withImageNote(plan: Plan): Plan {
@@ -49,7 +51,7 @@ function attachmentSize(attachment: PlanAttachment): string {
 const ALLOWED_MODEL_ID = 'deepseek-v4.1-flash'
 const ALLOWED_MODEL_LABEL = 'Gemini 4 Neon'
 
-export function InputScreen({ language, onPlanReady }: InputScreenProps) {
+export function InputScreen({ language, onPlanReady, onLabManualsReady }: InputScreenProps) {
   const copy = uiCopy(language)
   const [text, setText] = useState('')
   const [activeSample, setActiveSample] = useState<string | null>(null)
@@ -193,10 +195,27 @@ export function InputScreen({ language, onPlanReady }: InputScreenProps) {
     setBusy(true)
     setError('')
     const hasImage = attachments.some((attachment) => attachment.kind === 'image')
-    const textAttachments = attachments
-      .filter((attachment) => attachment.kind === 'text')
-      .map((attachment) => attachment.content)
+    const textFiles = attachments.filter((attachment) => attachment.kind === 'text')
+    const textAttachments = textFiles.map((attachment) => attachment.content)
     const composedText = [text.trim(), ...textAttachments].filter(Boolean).join('\n\n')
+
+    if (onLabManualsReady) {
+      const detectedFromFiles =
+        textFiles.length > 1
+          ? textFiles.flatMap(
+              (f) => detectLabManuals(f.content, f.name.replace(/\.[^.]+$/, '') || 'Uploaded lab') ?? [],
+            )
+          : []
+      const detectedLabs =
+        detectedFromFiles.length > 0
+          ? detectedFromFiles
+          : detectLabManuals(composedText, textFiles[0]?.name.replace(/\.[^.]+$/, '') || 'Uploaded lab activity')
+      if (detectedLabs && detectedLabs.length > 0) {
+        setBusy(false)
+        onLabManualsReady(detectedLabs)
+        return
+      }
+    }
 
     try {
       const result = await generatePlanWithLLM(text, language, new Date(), {
@@ -414,13 +433,9 @@ export function InputScreen({ language, onPlanReady }: InputScreenProps) {
         </div>
       </section>
 
-      <div className="input-beliefs" aria-label="What Hakbang does">
-        {copy.beliefs.map(([lead, body]) => (
-          <p key={lead}>
-            <strong>{lead}</strong> {body}
-          </p>
-        ))}
-      </div>
+      <footer className="input-footer">
+        <p>Group 2 Neurobuild AI Hackathon</p>
+      </footer>
     </main>
   )
 }

@@ -85,6 +85,17 @@ a {
 }
 
 input,
+textarea,
+select {
+  caret-color: var(--brand-ocean);
+}
+
+::selection {
+  background: var(--brand-ice);
+  color: var(--brand-ink);
+}
+
+input,
 textarea {
   caret-color: var(--brand-ocean);
 }
@@ -693,7 +704,8 @@ textarea {
 .input-footer {
   display: flex;
   flex-wrap: wrap;
-  justify-content: space-between;
+  justify-content: center;
+  text-align: center;
   gap: 10px 24px;
   padding: 20px 0 34px;
   border-top: 1px solid var(--line);
@@ -2870,9 +2882,20 @@ textarea {
 
   .reading-popover {
     top: 118px;
-    right: 20px;
-    left: 20px;
+    right: 14px;
+    left: 14px;
     width: auto;
+    max-height: calc(100dvh - 134px);
+    overflow-y: auto;
+  }
+
+  .app {
+    overflow-x: clip;
+  }
+
+  .app-tabs button,
+  .tool-pill {
+    min-height: 40px;
   }
 }
 

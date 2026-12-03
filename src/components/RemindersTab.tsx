@@ -382,7 +382,6 @@ function ReminderRow({
             : ''}
         </span>
       </div>
-
       {reminder.enabled && !paused ? (
         <div className={styles.reminderActions}>
           <button
@@ -421,18 +420,16 @@ function ReminderRow({
               {feedback}
             </span>
           ) : null}
-          {reminder.kind ? null : (
-            <button
-              type="button"
-              className={styles.deleteButton}
-              aria-label={`${copy.delete} ${reminderLabel(reminder, language)}`}
-              onClick={() => state.deleteReminder(reminder.id)}
-            >
-              <Trash size={15} aria-hidden="true" />
-            </button>
-          )}
+          <button
+            type="button"
+            className={styles.deleteButton}
+            aria-label={`${copy.delete} ${reminderLabel(reminder, language)}`}
+            onClick={() => state.deleteReminder(reminder.id)}
+          >
+            <Trash size={15} aria-hidden="true" />
+          </button>
         </div>
-      ) : reminder.kind ? null : (
+      ) : (
         <div className={styles.reminderActions}>
           <button
             type="button"

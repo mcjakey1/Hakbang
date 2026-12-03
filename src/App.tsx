@@ -1,14 +1,15 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { Bell, Focus, ListTodo, Minimize2, SlidersHorizontal, X } from 'lucide-react'
+import { Bell, FlaskConical, Focus, ListTodo, Minimize2, SlidersHorizontal, X } from 'lucide-react'
 import type { Language, Plan } from './types'
 import { InputScreen } from './components/InputScreen'
+import { LabBenchTab } from './components/LabBenchTab'
 import { PlanScreen } from './components/PlanScreen'
 import { Logo } from './components/Logo'
-import { LanguageToggle } from './components/LanguageToggle'
 import { ReminderToast, RemindersTab } from './components/RemindersTab'
 import { ReadingPrefsBar } from './components/ReadingPrefsBar'
 import { resetGoogleCalendarSession } from './lib/calendar'
-import { applyReadingPrefs, loadReadingPrefs } from './lib/readingPrefs'
+import { applyReadingPrefs, loadAssistPrefs, loadReadingPrefs, type AssistPrefs } from './lib/readingPrefs'
+import { type LabGuide, SAMPLE_LAB_GUIDE } from './lib/labManual'
 import { useReminders } from './lib/reminders'
 import { uiCopy } from './lib/uiCopy'
 
@@ -93,10 +94,14 @@ export default function App() {
   const [planMeta, setPlanMeta] = useState<PlanMeta | null>(
     () => loadPlanMeta() ?? (loadPlan() ? { fallback: true } : null),
   )
-  const [tab, setTab] = useState<'plan' | 'reminders'>('plan')
+  const [tab, setTab] = useState<'plan' | 'lab' | 'reminders'>('plan')
   const [language, setLanguage] = useState<Language>(loadLanguage)
   const [focusMode, setFocusMode] = useState(false)
   const [showReading, setShowReading] = useState(false)
+  const [assistPrefs, setAssistPrefs] = useState<AssistPrefs>(loadAssistPrefs)
+  const [labGuides, setLabGuides] = useState<LabGuide[]>([SAMPLE_LAB_GUIDE])
+  const [labInitialView, setLabInitialView] = useState<'bench' | 'library'>('bench')
+  const [labSessionKey, setLabSessionKey] = useState(0)
   const [clock, setClock] = useState(() => new Date())
   const [focusedMinutes, setFocusedMinutes] = useState(loadFocusedMinutes)
 
@@ -250,6 +255,10 @@ export default function App() {
               <ListTodo size={15} aria-hidden="true" />
               {copy.tabPlan}
             </button>
+            <button type="button" aria-current={tab === 'lab' ? 'page' : undefined} onClick={() => setTab('lab')}>
+              <FlaskConical size={15} aria-hidden="true" />
+              Lab
+            </button>
             <button
               type="button"
               aria-current={tab === 'reminders' ? 'page' : undefined}
@@ -299,7 +308,6 @@ export default function App() {
               </button>
             )
           ) : null}
-          <LanguageToggle value={language} onChange={handleLanguageChange} compact />
         </div>
       </header>
 
@@ -324,7 +332,11 @@ export default function App() {
               <X size={16} aria-hidden="true" />
             </button>
           </div>
-          <ReadingPrefsBar language={language} />
+          <ReadingPrefsBar
+            language={language}
+            onLanguageChange={handleLanguageChange}
+            onAssistChange={setAssistPrefs}
+          />
         </div>
       ) : null}
 
@@ -340,8 +352,28 @@ export default function App() {
             onFocusMinute={bumpFocus}
           />
         ) : (
-          <InputScreen language={language} onPlanReady={handlePlanReady} />
+          <InputScreen
+            language={language}
+            onPlanReady={handlePlanReady}
+            onLabManualsReady={(nextGuides) => {
+              setLabGuides(nextGuides)
+              setLabInitialView(nextGuides.length > 1 ? 'library' : 'bench')
+              setLabSessionKey((k) => k + 1)
+              setTab('lab')
+            }}
+          />
         )}
+      </div>
+
+      <div className="tab-panel" id={tab === 'lab' ? 'main-content' : undefined} hidden={tab !== 'lab'}>
+        <LabBenchTab
+          key={labSessionKey}
+          language={language}
+          assistPrefs={assistPrefs}
+          guides={labGuides}
+          initialPage={labInitialView}
+          onGuidesChange={setLabGuides}
+        />
       </div>
 
       <div className="tab-panel" id={tab === 'reminders' ? 'main-content' : undefined} hidden={tab !== 'reminders'}>

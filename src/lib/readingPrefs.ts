@@ -214,3 +214,52 @@ export const READING_PREFS_LABELS: Record<Language, ReadingPrefsLabels> = {
 export function readingPrefsLabels(language: Language): ReadingPrefsLabels {
   return READING_PREFS_LABELS[language] ?? READING_PREFS_LABELS.en
 }
+
+export type TtsEngine = 'browser' | 'fastapi'
+
+export interface AssistPrefs {
+  labLanguage: 'auto' | 'en' | 'fil' | 'ceb'
+  bionic: boolean
+  bionicFixation: number
+  bionicSaccade: number
+  bionicOpacity: number
+  ttsEnabled: boolean
+  ttsEngine: TtsEngine
+  ttsSpeed: number
+  browserVoice: string
+  fastapiUrl: string
+}
+
+export const ASSIST_PREFS_STORAGE_KEY = 'hakbang.assistPrefs.v1'
+
+export const DEFAULT_ASSIST_PREFS: AssistPrefs = {
+  labLanguage: 'auto',
+  bionic: false,
+  bionicFixation: 3,
+  bionicSaccade: 1,
+  bionicOpacity: 0.7,
+  ttsEnabled: true,
+  ttsEngine: 'browser',
+  ttsSpeed: 1,
+  browserVoice: '',
+  fastapiUrl: 'http://127.0.0.1:8000',
+}
+
+export function loadAssistPrefs(storage: Storage | null = defaultStorage()): AssistPrefs {
+  if (!storage) return { ...DEFAULT_ASSIST_PREFS }
+  try {
+    const raw = JSON.parse(storage.getItem(ASSIST_PREFS_STORAGE_KEY) || '{}') as Partial<AssistPrefs>
+    return { ...DEFAULT_ASSIST_PREFS, ...raw }
+  } catch {
+    return { ...DEFAULT_ASSIST_PREFS }
+  }
+}
+
+export function saveAssistPrefs(prefs: AssistPrefs, storage: Storage | null = defaultStorage()): void {
+  if (!storage) return
+  try {
+    storage.setItem(ASSIST_PREFS_STORAGE_KEY, JSON.stringify(prefs))
+  } catch {
+    // Ignore storage errors in private browsing.
+  }
+}
