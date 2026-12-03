@@ -3,6 +3,7 @@ import {
   MAX_ATTACHMENTS,
   MAX_INPUT_CHARS,
   MAX_TOTAL_TEXT_CHARS,
+  fetchAvailableModels,
   generatePlanWithLLM,
   validateAndSanitizePlan,
 } from './llmPlanner'
@@ -257,6 +258,54 @@ describe('llmPlanner', () => {
         attachments: [{ ...attachment, content: 'x'.repeat(MAX_TOTAL_TEXT_CHARS) }],
       }),
     ).rejects.toThrow(RangeError)
+  })
+
+  it('sends a selected model and echoes the model in the result', async () => {
+    let requestBody: Record<string, unknown> | undefined
+    const payload = validApiResponse()
+    payload.meta.model = 'deepseek-v4.1-flash'
+    const result = await generatePlanWithLLM(brief, 'en', now, {
+      model: 'deepseek-v4.1-flash',
+      fetchImpl: async (_input, init) => {
+        requestBody = JSON.parse(String(init?.body)) as Record<string, unknown>
+        return jsonResponse(payload)
+      },
+    })
+
+    expect(result.model).toBe('deepseek-v4.1-flash')
+    expect(requestBody?.model).toBe('deepseek-v4.1-flash')
+  })
+
+  it('rejects an invalid model id before fetching', async () => {
+    await expect(
+      generatePlanWithLLM(brief, 'en', now, {
+        model: 'bad model!',
+        fetchImpl: async () => jsonResponse(validApiResponse()),
+      }),
+    ).rejects.toThrow(RangeError)
+  })
+
+  it('fetches available models and filters invalid IDs', async () => {
+    const result = await fetchAvailableModels('http://127.0.0.1:8787/api/models', async () =>
+      jsonResponse({
+        provider: 'nyolab',
+        defaultModel: 'deepseek-v4.1-flash',
+        configured: true,
+        models: [{ id: 'deepseek-v4.1-flash' }, { id: 'bad model' }, 'deepseek-v4-pro'],
+      }),
+    )
+
+    expect(result.provider).toBe('nyolab')
+    expect(result.defaultModel).toBe('deepseek-v4.1-flash')
+    expect(result.configured).toBe(true)
+    expect(result.models).toEqual([{ id: 'deepseek-v4.1-flash' }, { id: 'deepseek-v4-pro' }])
+  })
+
+  it('returns an empty model list when the models endpoint fails', async () => {
+    const result = await fetchAvailableModels('http://127.0.0.1:8787/api/models', async () => {
+      throw new TypeError('Failed to fetch')
+    })
+    expect(result).toEqual({ provider: 'unknown', defaultModel: '', configured: false, models: [] })
   })
 
   it('requires text or an attachment', async () => {

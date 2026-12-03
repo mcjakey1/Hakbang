@@ -1,7 +1,19 @@
 import { useState } from 'react'
 import type { FormEvent } from 'react'
-import { Check, Clock3, Pencil, Save, Trash2, X } from 'lucide-react'
+import {
+  ArrowDown,
+  ArrowUp,
+  CalendarPlus,
+  Check,
+  Clock3,
+  Pencil,
+  Save,
+  Timer,
+  Trash2,
+  X,
+} from 'lucide-react'
 import type { Language, Phase, PlanStep } from '../types'
+import { formatShortDate } from '../lib/date'
 
 const PHASE_LABELS: Record<Phase, { en: string; fil: string; tl: string }> = {
   clarify: { en: 'Clarify', fil: 'Linawin', tl: 'Linawin' },
@@ -19,9 +31,30 @@ interface StepCardProps {
   onUpdate: (patch: Partial<PlanStep>) => void
   onDelete: () => void
   canDelete: boolean
+  onActivate: () => void
+  isActive: boolean
+  onMoveUp: () => void
+  onMoveDown: () => void
+  canMoveUp: boolean
+  canMoveDown: boolean
+  googleCalendarUrl: string
 }
 
-export function StepCard({ step, language, onToggleDone, onUpdate, onDelete, canDelete }: StepCardProps) {
+export function StepCard({
+  step,
+  language,
+  onToggleDone,
+  onUpdate,
+  onDelete,
+  canDelete,
+  onActivate,
+  isActive,
+  onMoveUp,
+  onMoveDown,
+  canMoveUp,
+  canMoveDown,
+  googleCalendarUrl,
+}: StepCardProps) {
   const [editing, setEditing] = useState(false)
   const [title, setTitle] = useState(step.titleEn)
   const [detail, setDetail] = useState(step.detailEn)
@@ -48,9 +81,9 @@ export function StepCard({ step, language, onToggleDone, onUpdate, onDelete, can
     event.preventDefault()
     const cleanTitle = title.trim()
     const cleanDetail = detail.trim()
-    const safeMinutes = Math.max(5, Math.min(180, Number(minutes) || step.minutes))
+    const safeMinutes = Math.max(5, Math.min(240, Number(minutes) || step.minutes))
     if (!cleanTitle) {
-      setError('Give the step a short name.')
+      setError('Give the task a short name.')
       return
     }
     if (!date) {
@@ -59,8 +92,10 @@ export function StepCard({ step, language, onToggleDone, onUpdate, onDelete, can
     }
     onUpdate({
       titleEn: cleanTitle,
+      titleFil: cleanTitle,
       titleTl: cleanTitle,
       detailEn: cleanDetail,
+      detailFil: cleanDetail,
       detailTl: cleanDetail,
       minutes: safeMinutes,
       date,
@@ -69,7 +104,7 @@ export function StepCard({ step, language, onToggleDone, onUpdate, onDelete, can
   }
 
   return (
-    <li className={`step-card${step.done ? ' is-done' : ''}${editing ? ' is-editing' : ''}`}>
+    <li className={`step-card${step.done ? ' is-done' : ''}${editing ? ' is-editing' : ''}${isActive ? ' is-active' : ''}`}>
       <div className="step-card__main">
         <button
           type="button"
@@ -88,12 +123,54 @@ export function StepCard({ step, language, onToggleDone, onUpdate, onDelete, can
               <Clock3 size={13} aria-hidden="true" />
               {step.minutes} min guess
             </span>
+            <span className="step-card__date">{formatShortDate(step.date, language)}</span>
+            <span className="step-card__priority">P{step.priority ?? 1}</span>
           </div>
           <h3>{stepTitle}</h3>
           {stepDetail ? <p>{stepDetail}</p> : null}
         </div>
 
-        <div className="step-card__actions">
+        <div className="step-card__actions" aria-label={`Actions for ${stepTitle}`}>
+          <button
+            type="button"
+            className={`step-focus-button${isActive ? ' is-active' : ''}`}
+            aria-label={`Focus timer on “${stepTitle}”`}
+            aria-pressed={isActive}
+            onClick={onActivate}
+          >
+            <Timer size={14} aria-hidden="true" />
+            {isActive ? 'Active' : 'Focus'}
+          </button>
+          <a
+            className="icon-button"
+            href={googleCalendarUrl}
+            target="_blank"
+            rel="noreferrer"
+            aria-label={`Add “${stepTitle}” to Google Calendar`}
+            title="Add to Google Calendar"
+          >
+            <CalendarPlus size={15} aria-hidden="true" />
+          </a>
+          <button
+            type="button"
+            className="icon-button"
+            aria-label={`Move “${stepTitle}” up`}
+            title="Move up in this group"
+            disabled={!canMoveUp}
+            onClick={onMoveUp}
+          >
+            <ArrowUp size={15} aria-hidden="true" />
+          </button>
+          <button
+            type="button"
+            className="icon-button"
+            aria-label={`Move “${stepTitle}” down`}
+            title="Move down in this group"
+            disabled={!canMoveDown}
+            onClick={onMoveDown}
+          >
+            <ArrowDown size={15} aria-hidden="true" />
+          </button>
           <button
             type="button"
             className="icon-button"
@@ -119,7 +196,7 @@ export function StepCard({ step, language, onToggleDone, onUpdate, onDelete, can
       {editing ? (
         <form className="step-edit" onSubmit={save}>
           <label>
-            <span>Step name</span>
+            <span>Task name</span>
             <input value={title} onChange={(event) => setTitle(event.target.value)} autoFocus maxLength={120} />
           </label>
           <label>
@@ -136,7 +213,7 @@ export function StepCard({ step, language, onToggleDone, onUpdate, onDelete, can
               <input
                 type="number"
                 min={5}
-                max={180}
+                max={240}
                 step={5}
                 value={minutes}
                 onChange={(event) => setMinutes(Number(event.target.value))}
@@ -151,7 +228,7 @@ export function StepCard({ step, language, onToggleDone, onUpdate, onDelete, can
           <div className="step-edit__actions">
             <button type="submit" className="button button--small button--forest">
               <Save size={15} aria-hidden="true" />
-              Save step
+              Save task
             </button>
             <button type="button" className="button button--small button--ghost" onClick={() => setEditing(false)}>
               <X size={15} aria-hidden="true" />

@@ -15,6 +15,8 @@ export const MAX_IMAGE_BYTES = 5 * 1024 * 1024
 export const MAX_TOTAL_TEXT_CHARS = 20_000
 export const MAX_TASK_GROUPS = 12
 export const DEFAULT_TIMEOUT_MS = 20_000
+export const MODELS_TIMEOUT_MS = 8_000
+export const MODEL_ID_PATTERN = /^[a-zA-Z0-9._:/-]{1,100}$/
 const DEFAULT_API_BASE = 'http://127.0.0.1:8787'
 
 const VALID_KINDS = new Set<PlanKind>(['essay', 'presentation', 'problemset', 'exam', 'project'])
@@ -349,6 +351,7 @@ export interface LLMPlanOptions {
   fetchImpl?: typeof fetch
   timeoutMs?: number
   attachments?: PlanAttachment[]
+  model?: string
 }
 
 export interface LLMPlanResult {
@@ -358,10 +361,70 @@ export interface LLMPlanResult {
   model?: string
 }
 
-function defaultEndpoint(): string {
+export interface AvailableModels {
+  provider: string
+  defaultModel: string
+  configured: boolean
+  models: Array<{ id: string }>
+}
+
+function apiBase(): string {
   const env = (import.meta as { env?: Record<string, string | undefined> }).env
-  const base = env?.VITE_API_URL?.replace(/\/+$/, '') || DEFAULT_API_BASE
-  return `${base}/api/plan`
+  return env?.VITE_API_URL?.replace(/\/+$/, '') || DEFAULT_API_BASE
+}
+
+function defaultEndpoint(): string {
+  return `${apiBase()}/api/plan`
+}
+
+function defaultModelsEndpoint(): string {
+  return `${apiBase()}/api/models`
+}
+
+function emptyModels(): AvailableModels {
+  return { provider: 'unknown', defaultModel: '', configured: false, models: [] }
+}
+
+export async function fetchAvailableModels(
+  endpoint?: string,
+  fetchImpl: typeof fetch = fetch,
+  timeoutMs = MODELS_TIMEOUT_MS,
+): Promise<AvailableModels> {
+  const controller = new AbortController()
+  const timer = setTimeout(() => controller.abort(), timeoutMs)
+  try {
+    const response = await fetchImpl(endpoint ?? defaultModelsEndpoint(), {
+      headers: { Accept: 'application/json' },
+      signal: controller.signal,
+    })
+    if (!response.ok) return emptyModels()
+    const payload: unknown = await response.json()
+    if (!isRecord(payload)) return emptyModels()
+
+    const provider = typeof payload.provider === 'string' ? payload.provider : 'unknown'
+    const defaultModel =
+      typeof payload.defaultModel === 'string' && MODEL_ID_PATTERN.test(payload.defaultModel)
+        ? payload.defaultModel
+        : ''
+    const configured = payload.configured === true
+    const models: Array<{ id: string }> = []
+    const seen = new Set<string>()
+    if (Array.isArray(payload.models)) {
+      for (const item of payload.models) {
+        const id = typeof item === 'string' ? item : isRecord(item) && typeof item.id === 'string' ? item.id : ''
+        if (!id || !MODEL_ID_PATTERN.test(id) || seen.has(id)) continue
+        seen.add(id)
+        models.push({ id })
+        if (models.length >= 100) break
+      }
+    }
+    if (models.length === 0 && defaultModel) models.push({ id: defaultModel })
+    return { provider, defaultModel, configured, models }
+  } catch {
+    return emptyModels()
+  } finally {
+    clearTimeout(timer)
+  }
 }
 
 function textAttachmentChars(attachments: PlanAttachment[]): number {
@@ -386,6 +449,9 @@ export async function generatePlanWithLLM(
   if (!text.trim() && attachments.length === 0) {
     throw new RangeError('Paste an assignment or attach an image or text file.')
   }
+  if (options.model !== undefined && !MODEL_ID_PATTERN.test(options.model)) {
+    throw new RangeError('Invalid model id.')
+  }
 
   const fetchImpl = options.fetchImpl ?? fetch
   const endpoint = options.endpoint ?? defaultEndpoint()
@@ -398,7 +464,13 @@ export async function generatePlanWithLLM(
     const response = await fetchImpl(endpoint, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ text, language, now: now.toISOString(), attachments }),
+      body: JSON.stringify({
+        text,
+        language,
+        now: now.toISOString(),
+        attachments,
+        ...(options.model ? { model: options.model } : {}),
+      }),
       signal: controller.signal,
     })
 

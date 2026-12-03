@@ -7,10 +7,13 @@ import {
   MAX_TOTAL_TEXT_CHARS,
   validateAndSanitizePlan,
 } from '../../src/lib/llmPlanner.ts'
-import { createProviderFromEnv, type PlanProvider } from './providers.ts'
+import { createProviderFromEnv, type PlanProvider, type ProviderModel } from './providers.ts'
 
 export const DEFAULT_PROVIDER_TIMEOUT_MS = 20_000
 export const MAX_BODY_BYTES = 12 * 1024 * 1024
+export const MODELS_CACHE_MS = 5 * 60_000
+export const MODELS_TIMEOUT_MS = 8_000
+export const MODEL_ID_PATTERN = /^[a-zA-Z0-9._:/-]{1,100}$/
 const LOCALHOST_ORIGIN = /^https?:\/\/(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/
 const IMAGE_DATA_URL = /^data:image\/(png|jpe?g|webp);base64,[A-Za-z0-9+/=\s]+$/i
 const IMAGE_FALLBACK_NOTE =
@@ -26,6 +29,11 @@ export interface PlanServerOptions {
 interface RateBucket {
   count: number
   resetAt: number
+}
+
+interface ModelCacheEntry {
+  expiresAt: number
+  models: Array<{ id: string }>
 }
 
 interface ParsedInput {
@@ -191,6 +199,19 @@ function fallbackPlan(text: string, language: Language, now: Date, imageCount: n
   }
 }
 
+function chatModels(models: ProviderModel[], defaultModel: string): Array<{ id: string }> {
+  const seen = new Set<string>()
+  const filtered: Array<{ id: string }> = []
+  for (const model of models) {
+    if (model.type && model.type !== 'chat') continue
+    if (!MODEL_ID_PATTERN.test(model.id) || seen.has(model.id)) continue
+    seen.add(model.id)
+    filtered.push({ id: model.id })
+    if (filtered.length >= 50) break
+  }
+  return filtered.length ? filtered : [{ id: defaultModel }]
+}
+
 export function createPlanServer(options: PlanServerOptions = {}): Server {
   const provider = options.provider ?? createProviderFromEnv()
   const timeoutMs = options.timeoutMs ?? DEFAULT_PROVIDER_TIMEOUT_MS
@@ -198,6 +219,7 @@ export function createPlanServer(options: PlanServerOptions = {}): Server {
   const rateLimitWindowMs = options.rateLimitWindowMs ?? 60_000
   // shortcut: in-memory per-IP map, upgrade to shared store when deploying multi-instance
   const buckets = new Map<string, RateBucket>()
+  const modelCache = new Map<string, ModelCacheEntry>()
 
   function allowRequest(ip: string): boolean {
     const now = Date.now()
@@ -233,6 +255,50 @@ export function createPlanServer(options: PlanServerOptions = {}): Server {
         model: provider.model,
         configured: provider.configured,
       })
+      return
+    }
+
+    if (req.method === 'GET' && path === '/api/models') {
+      const fallback = () => ({
+        provider: provider.name,
+        defaultModel: provider.model,
+        configured: provider.configured,
+        models: [{ id: provider.model }],
+      })
+      if (!provider.configured || !provider.listModels) {
+        sendJson(res, 200, fallback())
+        return
+      }
+
+      const cached = modelCache.get(provider.name)
+      const nowMs = Date.now()
+      if (cached && cached.expiresAt > nowMs) {
+        sendJson(res, 200, {
+          provider: provider.name,
+          defaultModel: provider.model,
+          configured: provider.configured,
+          models: cached.models,
+        })
+        return
+      }
+
+      const controller = new AbortController()
+      const timer = setTimeout(() => controller.abort(), MODELS_TIMEOUT_MS)
+      try {
+        const liveModels = await provider.listModels(controller.signal)
+        const models = chatModels(liveModels, provider.model)
+        modelCache.set(provider.name, { expiresAt: nowMs + MODELS_CACHE_MS, models })
+        sendJson(res, 200, {
+          provider: provider.name,
+          defaultModel: provider.model,
+          configured: provider.configured,
+          models,
+        })
+      } catch {
+        sendJson(res, 200, fallback())
+      } finally {
+        clearTimeout(timer)
+      }
       return
     }
 
@@ -284,11 +350,21 @@ export function createPlanServer(options: PlanServerOptions = {}): Server {
       now = new Date(record.now)
     }
 
+    let requestedModel: string | undefined
+    if (record.model !== undefined) {
+      if (typeof record.model !== 'string' || !MODEL_ID_PATTERN.test(record.model)) {
+        sendJson(res, 400, { error: 'Field "model" must be a valid model id.' })
+        return
+      }
+      requestedModel = record.model
+    }
+    const activeModel = requestedModel || provider.model
+
     // Privacy: never log or persist input.text or input.attachments.
     if (!provider.configured) {
       sendJson(res, 200, {
         plan: fallbackPlan(input.combinedText, language, now, input.imageCount),
-        meta: { provider: provider.name, model: provider.model, fallback: true },
+        meta: { provider: provider.name, model: activeModel, fallback: true },
       })
       return
     }
@@ -303,23 +379,24 @@ export function createPlanServer(options: PlanServerOptions = {}): Server {
         now,
         signal: controller.signal,
         attachments: input.attachments,
+        ...(requestedModel ? { model: requestedModel } : {}),
       })
       const validated = validateAndSanitizePlan(rawPlan, language, now)
       if (!validated) {
         sendJson(res, 200, {
           plan: fallbackPlan(input.combinedText, language, now, input.imageCount),
-          meta: { provider: provider.name, model: provider.model, fallback: true },
+          meta: { provider: provider.name, model: activeModel, fallback: true },
         })
         return
       }
       sendJson(res, 200, {
         plan: validated,
-        meta: { provider: provider.name, model: provider.model, fallback: false },
+        meta: { provider: provider.name, model: activeModel, fallback: false },
       })
     } catch {
       sendJson(res, 200, {
         plan: fallbackPlan(input.combinedText, language, now, input.imageCount),
-        meta: { provider: provider.name, model: provider.model, fallback: true },
+        meta: { provider: provider.name, model: activeModel, fallback: true },
       })
     } finally {
       clearTimeout(timer)

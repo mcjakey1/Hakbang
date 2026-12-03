@@ -80,6 +80,39 @@ describe('OpenAI-compatible providers', () => {
     assert.ok(user.some((part) => part.type === 'image_url'))
   })
 
+  it('fetches live models with the provider key', async () => {
+    let capturedUrl = ''
+    let capturedAuth = ''
+    const fakeFetch: typeof fetch = async (input, init) => {
+      capturedUrl = String(input)
+      capturedAuth = new Headers(init?.headers).get('Authorization') ?? ''
+      return new Response(
+        JSON.stringify({
+          data: [
+            { id: 'deepseek-v4.1-flash', type: 'chat' },
+            { id: 'text-embedding-3-small', type: 'embedding' },
+          ],
+        }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } },
+      )
+    }
+    const provider = createDeepSeekProvider(
+      'deepseek-key',
+      'deepseek-chat',
+      'https://api.deepseek.com/v1',
+      fakeFetch,
+    )
+    assert.ok(provider.listModels)
+    const models = await provider.listModels(new AbortController().signal)
+
+    assert.equal(capturedUrl, 'https://api.deepseek.com/v1/models')
+    assert.equal(capturedAuth, 'Bearer deepseek-key')
+    assert.deepEqual(models, [
+      { id: 'deepseek-v4.1-flash', type: 'chat' },
+      { id: 'text-embedding-3-small', type: 'embedding' },
+    ])
+  })
+
   it('supports NyoLab and requires both key and base URL', async () => {
     let capturedUrl = ''
     const fakeFetch: typeof fetch = async (input) => {

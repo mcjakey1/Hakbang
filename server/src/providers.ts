@@ -7,6 +7,12 @@ export interface ProviderRequest {
   now: Date
   signal: AbortSignal
   attachments?: PlanAttachment[]
+  model?: string
+}
+
+export interface ProviderModel {
+  id: string
+  type?: string
 }
 
 export interface PlanProvider {
@@ -14,6 +20,7 @@ export interface PlanProvider {
   readonly model: string
   readonly configured: boolean
   generateRawJson(req: ProviderRequest): Promise<unknown>
+  listModels?(signal: AbortSignal): Promise<ProviderModel[]>
 }
 
 export class ProviderHttpError extends Error {
@@ -47,6 +54,37 @@ function imageAttachments(attachments: PlanAttachment[] | undefined): PlanAttach
   return (attachments ?? []).filter((attachment) => attachment.kind === 'image')
 }
 
+export function normalizeProviderModels(raw: unknown): ProviderModel[] {
+  let items: unknown[] = []
+  if (Array.isArray(raw)) {
+    items = raw
+  } else if (typeof raw === 'object' && raw !== null) {
+    const record = raw as Record<string, unknown>
+    if (Array.isArray(record.data)) items = record.data
+    else if (Array.isArray(record.models)) items = record.models
+  }
+
+  const models: ProviderModel[] = []
+  const seen = new Set<string>()
+  for (const item of items) {
+    let id = ''
+    let type: string | undefined
+    if (typeof item === 'string') {
+      id = item
+    } else if (typeof item === 'object' && item !== null) {
+      const record = item as Record<string, unknown>
+      const candidate = record.id ?? record.model ?? record.name
+      if (typeof candidate === 'string') id = candidate
+      if (typeof record.type === 'string') type = record.type
+    }
+    const clean = id.trim()
+    if (!clean || seen.has(clean)) continue
+    seen.add(clean)
+    models.push(type ? { id: clean, type } : { id: clean })
+  }
+  return models
+}
+
 function geminiParts(
   text: string,
   language: Language,
@@ -78,11 +116,19 @@ export function createGeminiProvider(
     name: 'gemini',
     model,
     configured,
-    async generateRawJson({ text, language, now, signal, attachments }: ProviderRequest): Promise<unknown> {
+    async generateRawJson({
+      text,
+      language,
+      now,
+      signal,
+      attachments,
+      model: requestedModel,
+    }: ProviderRequest): Promise<unknown> {
       if (!configured || !apiKey) {
         throw new Error('GEMINI_API_KEY is not configured')
       }
-      const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`
+      const activeModel = requestedModel || model
+      const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(activeModel)}:generateContent`
       const response = await fetchImpl(url, {
         method: 'POST',
         headers: {
@@ -135,7 +181,14 @@ function createOpenAICompatibleProvider(options: OpenAICompatibleOptions): PlanP
     name,
     model,
     configured,
-    async generateRawJson({ text, language, now, signal, attachments }: ProviderRequest): Promise<unknown> {
+    async generateRawJson({
+      text,
+      language,
+      now,
+      signal,
+      attachments,
+      model: requestedModel,
+    }: ProviderRequest): Promise<unknown> {
       if (!configured || !apiKey) {
         throw new Error(missingConfigMessage)
       }
@@ -160,7 +213,7 @@ function createOpenAICompatibleProvider(options: OpenAICompatibleOptions): PlanP
           Authorization: `Bearer ${apiKey}`,
         },
         body: JSON.stringify({
-          model,
+          model: requestedModel || model,
           temperature: 0.2,
           response_format: { type: 'json_object' },
           messages: [
@@ -183,6 +236,19 @@ function createOpenAICompatibleProvider(options: OpenAICompatibleOptions): PlanP
         throw new Error(`${name} API returned empty content`)
       }
       return extractJsonObject(content)
+    },
+    async listModels(signal: AbortSignal): Promise<ProviderModel[]> {
+      if (!configured || !apiKey) {
+        throw new Error(missingConfigMessage)
+      }
+      const response = await fetchImpl(`${normalizedBase}/models`, {
+        headers: { Authorization: `Bearer ${apiKey}` },
+        signal,
+      })
+      if (!response.ok) {
+        throw new ProviderHttpError(response.status, `${name} models failed with status ${response.status}`)
+      }
+      return normalizeProviderModels(await response.json())
     },
   }
 }

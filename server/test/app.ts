@@ -514,5 +514,114 @@ describe('POST /api/plan', () => {
 
     assert.equal(res.status, 400)
   })
+
+  it('lists chat models, filters non-chat entries, and caches the result', async () => {
+    let listCalls = 0
+    const provider: PlanProvider = {
+      name: 'mock',
+      model: 'mock-default',
+      configured: true,
+      async generateRawJson() {
+        return validRawPlan()
+      },
+      async listModels() {
+        listCalls += 1
+        return [
+          { id: 'deepseek-v4.1-flash', type: 'chat' },
+          { id: 'text-embedding-3-small', type: 'embedding' },
+          { id: 'deepseek-v4-pro' },
+        ]
+      },
+    }
+    const base = await startTestServer({ provider })
+
+    const first = await fetch(`${base}/api/models`)
+    assert.equal(first.status, 200)
+    const data = (await first.json()) as {
+      provider: string
+      defaultModel: string
+      configured: boolean
+      models: Array<{ id: string }>
+    }
+    assert.equal(data.provider, 'mock')
+    assert.equal(data.defaultModel, 'mock-default')
+    assert.deepEqual(data.models, [{ id: 'deepseek-v4.1-flash' }, { id: 'deepseek-v4-pro' }])
+
+    const second = await fetch(`${base}/api/models`)
+    assert.equal(second.status, 200)
+    assert.equal(listCalls, 1)
+  })
+
+  it('falls back to the default model when the models endpoint fails', async () => {
+    const provider: PlanProvider = {
+      name: 'mock',
+      model: 'mock-default',
+      configured: true,
+      async generateRawJson() {
+        return validRawPlan()
+      },
+      async listModels() {
+        throw new Error('models unavailable')
+      },
+    }
+    const base = await startTestServer({ provider })
+    const res = await fetch(`${base}/api/models`)
+    const data = (await res.json()) as {
+      configured: boolean
+      models: Array<{ id: string }>
+    }
+
+    assert.equal(res.status, 200)
+    assert.equal(data.configured, true)
+    assert.deepEqual(data.models, [{ id: 'mock-default' }])
+  })
+
+  it('validates a selected model and passes it to the provider', async () => {
+    let capturedModel: string | undefined
+    const provider: PlanProvider = {
+      name: 'mock',
+      model: 'mock-default',
+      configured: true,
+      async generateRawJson(request) {
+        capturedModel = request.model
+        return validRawPlan()
+      },
+    }
+    const base = await startTestServer({ provider })
+    const res = await fetch(`${base}/api/plan`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        text: SAMPLE_BRIEF,
+        language: 'en',
+        model: 'deepseek-v4.1-flash',
+      }),
+    })
+
+    assert.equal(res.status, 200)
+    const data = (await res.json()) as { meta: { model: string; fallback: boolean } }
+    assert.equal(capturedModel, 'deepseek-v4.1-flash')
+    assert.equal(data.meta.model, 'deepseek-v4.1-flash')
+    assert.equal(data.meta.fallback, false)
+  })
+
+  it('rejects an invalid model id', async () => {
+    const provider: PlanProvider = {
+      name: 'mock',
+      model: 'mock-default',
+      configured: false,
+      async generateRawJson() {
+        return validRawPlan()
+      },
+    }
+    const base = await startTestServer({ provider })
+    const res = await fetch(`${base}/api/plan`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ text: SAMPLE_BRIEF, language: 'en', model: 'bad model!' }),
+    })
+
+    assert.equal(res.status, 400)
+  })
 })
 
