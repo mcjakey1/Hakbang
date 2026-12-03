@@ -35,6 +35,23 @@ describe('planner', () => {
     expect(plan.steps.every((step) => /^\d{4}-\d{2}-\d{2}$/.test(step.date))).toBe(true)
   })
 
+  it('populates the LINAW clarity contract and trilingual copy', () => {
+    const plan = buildPlan(brief, 'fil', now)
+    expect(plan.language).toBe('fil')
+    expect(plan.confirmedRequirements).toContain('1,500 words')
+    expect(plan.confirmedRequirements).toContain('5 sources')
+    expect(plan.confirmedRequirements).toContain('APA 7 format')
+    expect(plan.uncertainties.length).toBeGreaterThan(0)
+    expect(plan.clarificationMessage.en).toContain('Professor')
+    expect(plan.clarificationMessage.fil).toContain('Magandang araw')
+    expect(plan.clarificationMessage.tl).toContain('Hi po')
+    expect(plan.steps.every((step) => Boolean(step.titleFil) && Boolean(step.detailFil))).toBe(true)
+    expect(plan.steps[0].priority).toBe(1)
+    expect(plan.steps.every((step, index) => step.priority === index + 1)).toBe(true)
+    expect(plan.taskGroups).toContain('Clarify')
+    expect(plan.taskGroups).toContain('Submission')
+  })
+
   it('falls back to two weeks when no deadline is present', () => {
     const plan = buildPlan('Write a short reflection about the reading.', 'en', now)
     expect(plan.dueDate).toBe('2026-12-17')

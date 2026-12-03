@@ -1,0 +1,328 @@
+import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http'
+import type { Language, Plan, PlanAttachment } from '../../src/types.ts'
+import { buildPlan } from '../../src/lib/planner.ts'
+import {
+  MAX_ATTACHMENTS,
+  MAX_IMAGE_BYTES,
+  MAX_TOTAL_TEXT_CHARS,
+  validateAndSanitizePlan,
+} from '../../src/lib/llmPlanner.ts'
+import { createProviderFromEnv, type PlanProvider } from './providers.ts'
+
+export const DEFAULT_PROVIDER_TIMEOUT_MS = 20_000
+export const MAX_BODY_BYTES = 12 * 1024 * 1024
+const LOCALHOST_ORIGIN = /^https?:\/\/(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/
+const IMAGE_DATA_URL = /^data:image\/(png|jpe?g|webp);base64,[A-Za-z0-9+/=\s]+$/i
+const IMAGE_FALLBACK_NOTE =
+  'Image reading needs a vision-capable model and API key. We made a draft plan from your text — paste the key details from the image or edit the steps below.'
+
+export interface PlanServerOptions {
+  provider?: PlanProvider
+  timeoutMs?: number
+  rateLimitMax?: number
+  rateLimitWindowMs?: number
+}
+
+interface RateBucket {
+  count: number
+  resetAt: number
+}
+
+interface ParsedInput {
+  attachments: PlanAttachment[]
+  combinedText: string
+  imageCount: number
+}
+
+type InputResult =
+  | { ok: true; input: ParsedInput }
+  | { ok: false; status: number; error: string }
+
+function sendJson(res: ServerResponse, status: number, payload: unknown): void {
+  const body = JSON.stringify(payload)
+  res.writeHead(status, {
+    'Content-Type': 'application/json; charset=utf-8',
+    'Cache-Control': 'no-store',
+  })
+  res.end(body)
+}
+
+function applyCors(req: IncomingMessage, res: ServerResponse): boolean {
+  const origin = req.headers.origin
+  if (!origin) return true
+  if (!LOCALHOST_ORIGIN.test(origin)) return false
+  res.setHeader('Access-Control-Allow-Origin', origin)
+  res.setHeader('Vary', 'Origin')
+  res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS')
+  res.setHeader('Access-Control-Allow-Headers', 'Content-Type')
+  return true
+}
+
+function readJsonBody(req: IncomingMessage): Promise<unknown> {
+  return new Promise((resolve, reject) => {
+    let bytes = 0
+    let tooLarge = false
+    const chunks: Buffer[] = []
+    req.on('data', (chunk: Buffer) => {
+      bytes += chunk.length
+      if (bytes > MAX_BODY_BYTES) {
+        tooLarge = true
+        chunks.length = 0
+        return
+      }
+      if (!tooLarge) chunks.push(chunk)
+    })
+    req.on('end', () => {
+      if (tooLarge) {
+        reject(new Error('PAYLOAD_TOO_LARGE'))
+        return
+      }
+      try {
+        const raw = Buffer.concat(chunks).toString('utf8')
+        resolve(raw ? JSON.parse(raw) : {})
+      } catch {
+        reject(new Error('INVALID_JSON'))
+      }
+    })
+    req.on('error', reject)
+  })
+}
+
+function estimateImageBytes(content: string): number {
+  const comma = content.indexOf(',')
+  if (comma < 0) return Number.POSITIVE_INFINITY
+  return Math.ceil(((content.length - comma - 1) * 3) / 4)
+}
+
+function parseAttachments(raw: unknown): PlanAttachment[] | string {
+  if (raw === undefined) return []
+  if (!Array.isArray(raw)) return 'Field "attachments" must be an array.'
+  if (raw.length > MAX_ATTACHMENTS) return `Attach at most ${MAX_ATTACHMENTS} files.`
+
+  const attachments: PlanAttachment[] = []
+  for (const item of raw) {
+    if (typeof item !== 'object' || item === null || Array.isArray(item)) {
+      return 'Each attachment must be an object.'
+    }
+    const record = item as Record<string, unknown>
+    const name = typeof record.name === 'string' ? record.name.trim() : ''
+    const mimeType = typeof record.mimeType === 'string' ? record.mimeType.trim() : ''
+    const kind = record.kind
+    const content = record.content
+
+    if (!name || name.length > 200) return 'Each attachment needs a short file name.'
+    if (!mimeType || mimeType.length > 120) return 'Each attachment needs a MIME type.'
+    if (kind !== 'image' && kind !== 'text') return 'Attachment kind must be "image" or "text".'
+    if (typeof content !== 'string' || !content.trim()) return 'Each attachment needs content.'
+
+    if (kind === 'text') {
+      if (content.length > MAX_TOTAL_TEXT_CHARS) {
+        return `Text attachments exceed ${MAX_TOTAL_TEXT_CHARS.toLocaleString()} characters.`
+      }
+      attachments.push({ name, mimeType, kind, content })
+      continue
+    }
+
+    if (!IMAGE_DATA_URL.test(content)) {
+      return 'Images must be PNG, JPEG, or WebP base64 data URLs.'
+    }
+    if (estimateImageBytes(content) > MAX_IMAGE_BYTES) {
+      return 'Each image must be 5 MB or smaller.'
+    }
+    attachments.push({ name, mimeType, kind, content })
+  }
+  return attachments
+}
+
+function parseInput(record: Record<string, unknown>): InputResult {
+  if (record.text !== undefined && typeof record.text !== 'string') {
+    return { ok: false, status: 400, error: 'Field "text" must be a string.' }
+  }
+  const text = typeof record.text === 'string' ? record.text.trim() : ''
+
+  const parsed = parseAttachments(record.attachments)
+  if (typeof parsed === 'string') {
+    return { ok: false, status: 400, error: parsed }
+  }
+  const attachments = parsed
+  const textAttachments = attachments.filter((attachment) => attachment.kind === 'text')
+  const imageAttachments = attachments.filter((attachment) => attachment.kind === 'image')
+
+  const totalTextChars =
+    text.length + textAttachments.reduce((total, attachment) => total + attachment.content.length, 0)
+  if (totalTextChars > MAX_TOTAL_TEXT_CHARS) {
+    return {
+      ok: false,
+      status: 413,
+      error: `Text input exceeds ${MAX_TOTAL_TEXT_CHARS.toLocaleString()} characters across the brief and text attachments.`,
+    }
+  }
+  if (!text && attachments.length === 0) {
+    return {
+      ok: false,
+      status: 400,
+      error: 'Paste an assignment or attach an image or text file.',
+    }
+  }
+
+  const combinedText = [
+    text,
+    ...textAttachments.map((attachment) => `--- ${attachment.name} ---\n${attachment.content.trim()}`),
+  ]
+    .filter(Boolean)
+    .join('\n\n')
+
+  return {
+    ok: true,
+    input: {
+      attachments: imageAttachments,
+      combinedText,
+      imageCount: imageAttachments.length,
+    },
+  }
+}
+
+function fallbackPlan(text: string, language: Language, now: Date, imageCount: number): Plan {
+  const plan = buildPlan(text, language, now)
+  if (imageCount === 0) return plan
+  return {
+    ...plan,
+    notes: plan.notes.includes(IMAGE_FALLBACK_NOTE) ? plan.notes : [...plan.notes, IMAGE_FALLBACK_NOTE],
+  }
+}
+
+export function createPlanServer(options: PlanServerOptions = {}): Server {
+  const provider = options.provider ?? createProviderFromEnv()
+  const timeoutMs = options.timeoutMs ?? DEFAULT_PROVIDER_TIMEOUT_MS
+  const rateLimitMax = options.rateLimitMax ?? 20
+  const rateLimitWindowMs = options.rateLimitWindowMs ?? 60_000
+  // shortcut: in-memory per-IP map, upgrade to shared store when deploying multi-instance
+  const buckets = new Map<string, RateBucket>()
+
+  function allowRequest(ip: string): boolean {
+    const now = Date.now()
+    const bucket = buckets.get(ip)
+    if (!bucket || now >= bucket.resetAt) {
+      buckets.set(ip, { count: 1, resetAt: now + rateLimitWindowMs })
+      return true
+    }
+    if (bucket.count >= rateLimitMax) return false
+    bucket.count += 1
+    return true
+  }
+
+  return createServer(async (req, res) => {
+    const corsOk = applyCors(req, res)
+    if (!corsOk) {
+      sendJson(res, 403, { error: 'Origin not allowed' })
+      return
+    }
+
+    if (req.method === 'OPTIONS') {
+      res.writeHead(204)
+      res.end()
+      return
+    }
+
+    const path = (req.url || '/').split('?')[0]
+
+    if (req.method === 'GET' && path === '/api/health') {
+      sendJson(res, 200, {
+        ok: true,
+        provider: provider.name,
+        model: provider.model,
+        configured: provider.configured,
+      })
+      return
+    }
+
+    if (req.method !== 'POST' || path !== '/api/plan') {
+      sendJson(res, 404, { error: 'Not found' })
+      return
+    }
+
+    const clientIp = req.socket.remoteAddress || 'unknown'
+    if (!allowRequest(clientIp)) {
+      sendJson(res, 429, { error: 'Too many requests. Please wait a minute and try again.' })
+      return
+    }
+
+    let body: unknown
+    try {
+      body = await readJsonBody(req)
+    } catch (error) {
+      const code = error instanceof Error ? error.message : ''
+      if (code === 'PAYLOAD_TOO_LARGE') {
+        sendJson(res, 413, { error: 'Request body exceeds 12 MB.' })
+        return
+      }
+      sendJson(res, 400, { error: 'Invalid JSON request body.' })
+      return
+    }
+
+    if (typeof body !== 'object' || body === null || Array.isArray(body)) {
+      sendJson(res, 400, { error: 'Request body must be a JSON object.' })
+      return
+    }
+
+    const record = body as Record<string, unknown>
+    const inputResult = parseInput(record)
+    if (!inputResult.ok) {
+      sendJson(res, inputResult.status, { error: inputResult.error })
+      return
+    }
+    const input = inputResult.input
+
+    const language: Language =
+      record.language === 'fil' ? 'fil' : record.language === 'tl' ? 'tl' : 'en'
+    let now = new Date()
+    if (record.now !== undefined) {
+      if (typeof record.now !== 'string' || Number.isNaN(Date.parse(record.now))) {
+        sendJson(res, 400, { error: 'Field "now" must be a valid ISO timestamp.' })
+        return
+      }
+      now = new Date(record.now)
+    }
+
+    // Privacy: never log or persist input.text or input.attachments.
+    if (!provider.configured) {
+      sendJson(res, 200, {
+        plan: fallbackPlan(input.combinedText, language, now, input.imageCount),
+        meta: { provider: provider.name, model: provider.model, fallback: true },
+      })
+      return
+    }
+
+    const controller = new AbortController()
+    const timer = setTimeout(() => controller.abort(), timeoutMs)
+
+    try {
+      const rawPlan = await provider.generateRawJson({
+        text: input.combinedText,
+        language,
+        now,
+        signal: controller.signal,
+        attachments: input.attachments,
+      })
+      const validated = validateAndSanitizePlan(rawPlan, language, now)
+      if (!validated) {
+        sendJson(res, 200, {
+          plan: fallbackPlan(input.combinedText, language, now, input.imageCount),
+          meta: { provider: provider.name, model: provider.model, fallback: true },
+        })
+        return
+      }
+      sendJson(res, 200, {
+        plan: validated,
+        meta: { provider: provider.name, model: provider.model, fallback: false },
+      })
+    } catch {
+      sendJson(res, 200, {
+        plan: fallbackPlan(input.combinedText, language, now, input.imageCount),
+        meta: { provider: provider.name, model: provider.model, fallback: true },
+      })
+    } finally {
+      clearTimeout(timer)
+    }
+  })
+}

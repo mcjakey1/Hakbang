@@ -31,8 +31,12 @@ export function daysBetween(from: Date, to: Date): number {
   return Math.round((startOfDay(to).getTime() - startOfDay(from).getTime()) / DAY_MS)
 }
 
+function localeFor(language: Language): string {
+  return language === 'en' ? 'en-PH' : 'fil-PH'
+}
+
 export function formatFullDate(iso: string, language: Language): string {
-  return new Intl.DateTimeFormat(language === 'tl' ? 'fil-PH' : 'en-PH', {
+  return new Intl.DateTimeFormat(localeFor(language), {
     weekday: 'long',
     month: 'long',
     day: 'numeric',
@@ -41,7 +45,7 @@ export function formatFullDate(iso: string, language: Language): string {
 }
 
 export function formatShortDate(iso: string, language: Language): string {
-  return new Intl.DateTimeFormat(language === 'tl' ? 'fil-PH' : 'en-PH', {
+  return new Intl.DateTimeFormat(localeFor(language), {
     weekday: 'short',
     month: 'short',
     day: 'numeric',
@@ -49,13 +53,13 @@ export function formatShortDate(iso: string, language: Language): string {
 }
 
 export function formatWeekday(iso: string, language: Language): string {
-  return new Intl.DateTimeFormat(language === 'tl' ? 'fil-PH' : 'en-PH', {
+  return new Intl.DateTimeFormat(localeFor(language), {
     weekday: 'short',
   }).format(parseISO(iso))
 }
 
 export function formatMonthDay(iso: string, language: Language): string {
-  return new Intl.DateTimeFormat(language === 'tl' ? 'fil-PH' : 'en-PH', {
+  return new Intl.DateTimeFormat(localeFor(language), {
     month: 'short',
     day: 'numeric',
   }).format(parseISO(iso))
@@ -63,18 +67,18 @@ export function formatMonthDay(iso: string, language: Language): string {
 
 export function relativeDay(iso: string, language: Language, now = new Date()): string {
   const diff = daysBetween(now, parseISO(iso))
-  if (diff === 0) return language === 'tl' ? 'Ngayon' : 'Today'
-  if (diff === 1) return language === 'tl' ? 'Bukas' : 'Tomorrow'
-  if (diff === -1) return language === 'tl' ? 'Kahapon' : 'Yesterday'
+  if (diff === 0) return language === 'en' ? 'Today' : 'Ngayon'
+  if (diff === 1) return language === 'en' ? 'Tomorrow' : 'Bukas'
+  if (diff === -1) return language === 'en' ? 'Yesterday' : 'Kahapon'
   return formatShortDate(iso, language)
 }
 
 export function countdownLabel(iso: string, language: Language, now = new Date()): string {
   const diff = daysBetween(now, parseISO(iso))
-  if (diff < 0) return language === 'tl' ? 'Lagpas na' : 'Past due'
-  if (diff === 0) return language === 'tl' ? 'Due ngayon' : 'Due today'
-  if (diff === 1) return language === 'tl' ? 'Due bukas' : 'Due tomorrow'
-  return language === 'tl' ? `${diff} araw pa` : `${diff} days to go`
+  if (diff < 0) return language === 'en' ? 'Past due' : 'Lampas na'
+  if (diff === 0) return language === 'en' ? 'Due today' : 'Due ngayon'
+  if (diff === 1) return language === 'en' ? 'Due tomorrow' : 'Due bukas'
+  return language === 'en' ? `${diff} days to go` : `${diff} araw pa`
 }
 
 export function formatDuration(minutes: number): string {

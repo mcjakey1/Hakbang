@@ -3,13 +3,13 @@ import type { FormEvent } from 'react'
 import { Check, Clock3, Pencil, Save, Trash2, X } from 'lucide-react'
 import type { Language, Phase, PlanStep } from '../types'
 
-const PHASE_LABELS: Record<Phase, { en: string; tl: string }> = {
-  clarify: { en: 'Clarify', tl: 'Linawin' },
-  gather: { en: 'Gather', tl: 'Ipunin' },
-  make: { en: 'Make', tl: 'Gawin' },
-  check: { en: 'Check', tl: 'I-check' },
-  submit: { en: 'Submit', tl: 'I-submit' },
-  exam: { en: 'Exam prep', tl: 'Exam prep' },
+const PHASE_LABELS: Record<Phase, { en: string; fil: string; tl: string }> = {
+  clarify: { en: 'Clarify', fil: 'Linawin', tl: 'Linawin' },
+  gather: { en: 'Gather', fil: 'Ipunin', tl: 'Ipunin' },
+  make: { en: 'Make', fil: 'Gawin', tl: 'Gawin' },
+  check: { en: 'Check', fil: 'I-check', tl: 'I-check' },
+  submit: { en: 'Submit', fil: 'I-submit', tl: 'I-submit' },
+  exam: { en: 'Exam prep', fil: 'Exam prep', tl: 'Exam prep' },
 }
 
 interface StepCardProps {
@@ -29,8 +29,10 @@ export function StepCard({ step, language, onToggleDone, onUpdate, onDelete, can
   const [date, setDate] = useState(step.date)
   const [error, setError] = useState('')
 
-  const stepTitle = language === 'en' ? step.titleEn : step.titleTl
-  const stepDetail = language === 'en' ? step.detailEn : step.detailTl
+  const stepTitle =
+    language === 'en' ? step.titleEn : language === 'fil' ? step.titleFil ?? step.titleTl : step.titleTl
+  const stepDetail =
+    language === 'en' ? step.detailEn : language === 'fil' ? step.detailFil ?? step.detailTl : step.detailTl
   const phase = PHASE_LABELS[step.phase][language]
 
   function beginEdit() {

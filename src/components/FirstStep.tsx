@@ -39,8 +39,10 @@ export function FirstStep({ step, language, totalSteps, onStart, onToggleDone }:
 
   const progress = 1 - left / totalSeconds
   const isRunning = running && !step.done && left > 0
-  const title = language === 'en' ? step.titleEn : step.titleTl
-  const detail = language === 'en' ? step.detailEn : step.detailTl
+  const title =
+    language === 'en' ? step.titleEn : language === 'fil' ? step.titleFil ?? step.titleTl : step.titleTl
+  const detail =
+    language === 'en' ? step.detailEn : language === 'fil' ? step.detailFil ?? step.detailTl : step.detailTl
   const otherTitle = language === 'en' ? step.titleTl : step.titleEn
 
   function start() {

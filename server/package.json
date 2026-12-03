@@ -1,0 +1,12 @@
+{
+  "name": "hakbang-server",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "dev": "node --watch --import ./src/register.mjs src/index.ts",
+    "start": "node --import ./src/register.mjs src/index.ts",
+    "test": "node --test --import ./src/register.mjs test/app.ts test/providers.ts",
+    "typecheck": "npx --prefix .. tsc -p tsconfig.json --noEmit"
+  }
+}
