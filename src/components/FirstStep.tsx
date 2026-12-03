@@ -1,8 +1,10 @@
 import { useEffect, useRef, useState } from 'react'
 import type { CSSProperties } from 'react'
-import { ArrowRight, Check, Footprints, Minus, Pause, Play, Plus, RotateCcw, Timer } from 'lucide-react'
+import { ArrowRight, Check, Footprints, Minus, Pause, Play, Plus, RotateCcw, Square, Timer, Volume2 } from 'lucide-react'
 import type { Language, PlanStep } from '../types'
+import type { AssistPrefs } from '../lib/readingPrefs'
 import { uiCopy } from '../lib/uiCopy'
+import { BionicText } from './BionicText'
 
 interface FirstStepProps {
   step: PlanStep
@@ -10,6 +12,7 @@ interface FirstStepProps {
   totalSteps: number
   isFirst: boolean
   hasNextStep?: boolean
+  assistPrefs?: AssistPrefs
   onStart: () => void
   onToggleDone: () => void
   onNextStep?: () => void
@@ -28,12 +31,15 @@ export function FirstStep({
   totalSteps,
   isFirst,
   hasNextStep = false,
+  assistPrefs,
   onStart,
   onToggleDone,
   onNextStep,
   onFocusMinute,
 }: FirstStepProps) {
   const copy = uiCopy(language)
+  const [speaking, setSpeaking] = useState(false)
+  const canSpeak = Boolean(assistPrefs?.ttsEnabled && typeof window !== 'undefined' && 'speechSynthesis' in window)
   const baseSeconds = Math.max(1, step.minutes) * 60
   const [timer, setTimer] = useState<{ totalSeconds: number; left: number; running: boolean; touched: boolean }>(() => ({
     totalSeconds: baseSeconds,
@@ -128,6 +134,34 @@ export function FirstStep({
     })
   }
 
+  useEffect(() => {
+    return () => {
+      if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+        window.speechSynthesis.cancel()
+      }
+    }
+  }, [step.id])
+
+  function toggleReadAloud() {
+    if (typeof window === 'undefined' || !('speechSynthesis' in window)) return
+    if (speaking) {
+      window.speechSynthesis.cancel()
+      setSpeaking(false)
+      return
+    }
+    window.speechSynthesis.cancel()
+    const utterance = new SpeechSynthesisUtterance(`${title}. ${detail}`)
+    utterance.rate = assistPrefs?.ttsSpeed || 1
+    if (assistPrefs?.browserVoice) {
+      const match = window.speechSynthesis.getVoices().find((v) => v.voiceURI === assistPrefs.browserVoice)
+      if (match) utterance.voice = match
+    }
+    utterance.onend = () => setSpeaking(false)
+    utterance.onerror = () => setSpeaking(false)
+    setSpeaking(true)
+    window.speechSynthesis.speak(utterance)
+  }
+
   function reset() {
     setTimer({ totalSeconds: baseSeconds, left: baseSeconds, running: false, touched: false })
   }
@@ -149,8 +183,24 @@ export function FirstStep({
           {isFirst ? <Footprints size={16} aria-hidden="true" /> : <Timer size={16} aria-hidden="true" />}
           {isFirst ? copy.startHere : copy.nowFocusing} · {copy.priorityOf(step.priority ?? 1, totalSteps)}
         </p>
-        <h2 id="active-task-title">{title}</h2>
-        <p className="first-step__detail">{detail}</p>
+        <h2 id="active-task-title">
+          <BionicText
+            text={title}
+            enabled={Boolean(assistPrefs?.bionic)}
+            fixation={assistPrefs?.bionicFixation}
+            saccade={assistPrefs?.bionicSaccade}
+            tailOpacity={assistPrefs?.bionicOpacity}
+          />
+        </h2>
+        <p className="first-step__detail">
+          <BionicText
+            text={detail}
+            enabled={Boolean(assistPrefs?.bionic)}
+            fixation={assistPrefs?.bionicFixation}
+            saccade={assistPrefs?.bionicSaccade}
+            tailOpacity={assistPrefs?.bionicOpacity}
+          />
+        </p>
         {showBridge ? (
           <p className="first-step__bridge">
             <span>{bridgeLabel}</span>
@@ -163,6 +213,17 @@ export function FirstStep({
             {step.done ? <Check size={18} aria-hidden="true" /> : null}
             {step.done ? copy.doneForNow : copy.markDone}
           </button>
+          {canSpeak ? (
+            <button
+              type="button"
+              className="timer-button"
+              aria-pressed={speaking}
+              onClick={toggleReadAloud}
+            >
+              {speaking ? <Square size={15} aria-hidden="true" /> : <Volume2 size={15} aria-hidden="true" />}
+              {speaking ? 'Stop reading' : 'Read aloud'}
+            </button>
+          ) : null}
           {step.done && hasNextStep && onNextStep ? (
             <button type="button" className="button button--next" onClick={onNextStep}>
               {copy.nextTask}

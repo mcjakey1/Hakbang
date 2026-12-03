@@ -38,6 +38,7 @@ import { downloadPlan as downloadIcs } from '../lib/ics'
 import { downloadPlan as downloadPlanFile } from '../lib/planExport'
 import { recordImpactEvent } from '../lib/impact'
 import { uiCopy } from '../lib/uiCopy'
+import type { AssistPrefs } from '../lib/readingPrefs'
 import { FirstStep } from './FirstStep'
 import { StepCard } from './StepCard'
 import { AddStep } from './AddStep'
@@ -47,6 +48,7 @@ interface PlanScreenProps {
   fallback: boolean
   provider?: string
   model?: string
+  assistPrefs?: AssistPrefs
   onPlanChange: (plan: Plan) => void
   onNewPlan: () => void
   onFocusMinute: () => void
@@ -65,6 +67,7 @@ export function PlanScreen({
   fallback,
   provider,
   model,
+  assistPrefs,
   onPlanChange,
   onNewPlan,
   onFocusMinute,
@@ -455,6 +458,7 @@ export function PlanScreen({
             totalSteps={plan.steps.length}
             isFirst={Boolean(activeStep.first)}
             hasNextStep={Boolean(nextUnfinishedStep)}
+            assistPrefs={assistPrefs}
             onStart={() => startStep(activeStep)}
             onToggleDone={() => toggleDone(activeStep)}
             onNextStep={nextUnfinishedStep ? () => setActiveStepId(nextUnfinishedStep.id) : undefined}

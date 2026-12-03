@@ -22,7 +22,7 @@
   <img src="https://img.shields.io/badge/TypeScript-7-4E94BA?style=flat-square&logo=typescript&logoColor=white" alt="TypeScript 7">
   <img src="https://img.shields.io/badge/Vite-8-12354A?style=flat-square&logo=vite&logoColor=white" alt="Vite 8">
   <img src="https://img.shields.io/badge/Node.js-24-165978?style=flat-square&logo=node.js&logoColor=white" alt="Node.js 24">
-  <img src="https://img.shields.io/badge/Tests-112%20passing-4E94BA?style=flat-square" alt="112 tests passing">
+  <img src="https://img.shields.io/badge/Tests-119%20passing-4E94BA?style=flat-square" alt="119 tests passing">
 </p>
 
 <p align="center">
@@ -54,16 +54,16 @@ The app supports neurodivergent university students in the Philippines. Its desi
 
 ## Features
 
-- **Under-ten-minute first step and per-task timers.** Hakbang places one concrete starting task first, and the student can activate the live countdown timer on any task in the plan.
+- **Under-ten-minute first step and per-task timers.** Hakbang places one concrete starting task first, and the student can start, pause, add or subtract 5 minutes, or activate the live countdown timer on any task.
 - **Confirmed requirements and uncertainties.** The planner separates verified brief facts from missing or ambiguous instructions.
 - **Self-advocacy clarification draft.** Hakbang prepares an editable, copyable message in English (`en`), Filipino (`fil`), and Taglish (`tl`) so the student can ask the teacher clear questions.
 - **Grouped and prioritized checklist.** The planner organizes tasks into logical groups with 1-based priorities, keyboard-accessible Move Up and Move Down controls, and honest time guesses.
-- **Image, PDF, and text uploads.** Students can drop, browse, or paste images (`.png`, `.jpg`, `.webp`), `.pdf` syllabi (extracted offline via vendored PDF.js 5.6.205), and `.txt` or `.md` files.
-- **Live AI model dropdown.** The input bar fetches live chat models from `GET /api/models` (such as NyoLab's 20 chat models) and saves the preferred model in `localStorage`.
+- **Image, PDF, and multi-manual uploads.** Students can drop, browse, or paste images (`.png`, `.jpg`, `.webp`), `.pdf` syllabi and lab manuals (extracted offline via vendored PDF.js 5.6.205), and `.txt` or `.md` files.
+- **Lab Bench step-by-step mode.** Uploading a lab manual opens the dedicated Lab tab with a sequential procedure view, progress path, and calm motion-safe completion feedback.
+- **Dynamic Bionic Reading and Read Aloud (TTS).** Unified Reading settings let students adjust font scale, line spacing, dyslexia-friendly typography, reduced motion, dynamic Bionic Reading fixation, and browser text-to-speech across both the Plan active task and Lab views.
 - **Gentle reminders and Pomodoro tab.** A dedicated Reminders tab offers customizable Pomodoro rhythms (15/3, 25/5, 50/10, or custom) and zero-guilt water, eye-rest, stretch, and snack prompts with snooze, pause-all, and optional soft chime.
-- **Neurodivergent reading comfort and Focus Mode.** Students can adjust font scale, line spacing, dyslexia-friendly typography, reduced motion, Calm Paper vs. Ambient Nature surfaces, and distraction-free Focus Mode.
 - **Google Calendar sync and multi-format export.** Students can sync unfinished steps directly to Google Calendar via OAuth 2.0, open per-step Google Calendar links (`Asia/Manila`), or export `.ics`, Markdown, and JSON files.
-- **Session-only privacy and offline fallback.** Coursework stays in `sessionStorage` only, the server never logs or saves uploads, and the local deterministic planner works with no API key.
+- **API abuse safeguards and session-only privacy.** Coursework stays in `sessionStorage` only; the server enforces a model allowlist (`HAKBANG_ALLOWED_MODELS`), prompt-injection and misuse filters, per-IP and hourly rate caps, concurrency limits, and zero coursework logging.
 
 ## How it works
 

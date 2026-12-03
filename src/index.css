@@ -95,11 +95,6 @@ select {
   color: var(--brand-ink);
 }
 
-input,
-textarea {
-  caret-color: var(--brand-ocean);
-}
-
 .skip-link {
   position: absolute;
   left: -9999px;

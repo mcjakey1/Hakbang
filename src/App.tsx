@@ -347,6 +347,7 @@ export default function App() {
             fallback={planMeta?.fallback ?? true}
             provider={planMeta?.provider}
             model={planMeta?.model}
+            assistPrefs={assistPrefs}
             onPlanChange={handlePlanChange}
             onNewPlan={handleClearPlan}
             onFocusMinute={bumpFocus}
